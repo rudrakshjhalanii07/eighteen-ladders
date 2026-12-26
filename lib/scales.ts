@@ -73,6 +73,9 @@ const ROOTS: [string, string?][] = [
 ];
 const SIMPLE = ["C", "D♭", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"];
 
+/** A name for a note that has no place in the scale. */
+export const plainName = (midi: number) => SIMPLE[midi % 12];
+
 function spellFrom(rootName: string, degrees: string[]) {
   const letter = LETTERS.indexOf(rootName[0]);
   const rootPc = NATURAL[letter] + (rootName[1] === "#" ? 1 : rootName[1] === "b" ? -1 : 0);
@@ -127,8 +130,8 @@ export type Chord = { name: string; full: string; about: string; pcs: number[]; 
 
 /** Chord types by the half steps of the upper notes above the root. */
 const TYPES: Record<string, { suffix: string; full: string; degrees: string[]; about: string }> = {
-  "4,7": { suffix: "", full: "major", degrees: ["3", "5"], about: "The third is four half steps above the root, which makes the chord sound bright." },
-  "3,7": { suffix: "m", full: "minor", degrees: ["b3", "5"], about: "The third is three half steps above the root instead of four, which makes the chord sound darker." },
+  "4,7": { suffix: "", full: "major", degrees: ["3", "5"], about: "Its third is four half steps above the root, which sounds bright." },
+  "3,7": { suffix: "m", full: "minor", degrees: ["b3", "5"], about: "Its third is three half steps above the root, not four, which sounds darker." },
   "3,6": { suffix: "dim", full: "diminished", degrees: ["b3", "b5"], about: "A minor chord with its fifth lowered. It sounds tense and wants to move on." },
   "4,8": { suffix: "aug", full: "augmented", degrees: ["3", "#5"], about: "A major chord with its fifth raised. It sounds unsettled, as if it is about to change." },
   "7": { suffix: "5", full: "power chord", degrees: ["5"], about: "Only a root and a fifth. With no third, it is neither major nor minor." },

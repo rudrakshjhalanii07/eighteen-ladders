@@ -4,10 +4,10 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { audio, clock, type Sound } from "@/lib/audio";
 import { FRETS, HOME_STRINGS, SPOTS, TUNING, guitarHome, midiAt, nearest, pathOf, shapeOf, spotIndex, type Spot } from "@/lib/guitar";
 import { DROPS, Juggle, type BallView } from "@/lib/juggle";
-import { HIGH, LOW, isBlack, touchPoint } from "@/lib/keys";
+import { HIGH, LOW, fingersOf, isBlack, touchPoint } from "@/lib/keys";
 import { saveBest, useRecords } from "@/lib/records";
 import {
-  FAMILIES, SCALES, chordsOf, homeMidi, intervalName, notesOf, roleName, roleShort, scaleById, spell, stepName, stepSizes, type Scale,
+  FAMILIES, SCALES, chordsOf, homeMidi, intervalName, notesOf, plainName, roleName, roleShort, scaleById, spell, stepName, stepSizes, type Scale,
 } from "@/lib/scales";
 import { TONES, type ChordView, type Mark } from "@/lib/page";
 import type { Instrument, Layout, Stage } from "@/lib/stage";
@@ -117,6 +117,8 @@ export default function Game() {
   const [held, setHeld] = useState(false);
   const [pulse, setPulse] = useState(0);
   const [struck, setStruck] = useState<number | null>(null);
+  /** The last note the player touched. It stays marked, with its name, until something else is played. */
+  const [touched, setTouched] = useState<{ midi: number; spot?: Spot } | null>(null);
   /** Semitones above home of the last note the player struck. */
   const [reached, setReached] = useState<number | null>(null);
   const [run, setRun] = useState<Run>(NO_RUN);
@@ -181,7 +183,13 @@ export default function Game() {
     const keys = pcs.map((pc) => fold(pc, cropped ? low : base));
     return { pcs: colors, keys, spots: shapeOf(pcs), solo: focus !== null };
   }, [chords, chordIndex, focus, rolling, free, mode, harmony, cropped, root]);
-  const shape = useMemo(() => new Set(view?.spots.map(spotIndex)), [view]);
+  const shape = useMemo(() => new Map(view?.spots.map((s) => [spotIndex(s), s.finger])), [view]);
+  /** The right-hand finger for each key of the chord. */
+  const hand = useMemo(() => {
+    const keys = [...(view?.keys ?? [])].sort((a, b) => a - b);
+    const fingers = fingersOf(keys);
+    return new Map(keys.map((k, i) => [k, fingers[i]]));
+  }, [view]);
 
   const marks: Mark[] = useMemo(
     () =>
@@ -316,6 +324,9 @@ export default function Game() {
     if (ready) stage.current?.setChord(view);
   }, [view, ready]);
   useEffect(() => {
+    if (ready) stage.current?.setTouched(touched?.spot ?? null);
+  }, [touched, ready]);
+  useEffect(() => {
     audio.setDrone(rolling && backing === "drone" ? homeMidi(root) : null);
   }, [rolling, backing, root]);
 
@@ -354,6 +365,8 @@ export default function Game() {
     audio.note(midi, now, vel, spot?.string);
     stage.current?.strike(midi, spot);
     setStruck(midi);
+    // In Build a press marks the note itself, and in a run the balls lead the eye.
+    setTouched(live || (mode === "build" && free) ? null : { midi, spot });
     const step = (midi - home + 48) % 12;
     if (mode === "build" && verdict !== "right" && step !== 0 && !slide) {
       setVerdict(null);
@@ -382,6 +395,7 @@ export default function Game() {
     audio.wake();
     quiet();
     setStruck(null);
+    setTouched(null);
     const rolled = guitar && !apart;
     const start = clock() + (apart || rolled ? 0.05 : 0);
     const line = placesOf(pcs).map((n, i) => ({ ...n, t: start + (apart ? i * 0.55 : rolled ? strum(i) : 0) }));
@@ -404,11 +418,13 @@ export default function Game() {
   function tapPage(e: React.MouseEvent) {
     const from = emptyPress.current;
     emptyPress.current = null;
-    if (studied && from && isEmpty(e.target) && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 8) dismiss();
+    if ((studied || touched) && from && isEmpty(e.target) && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 8) dismiss();
   }
   /** Back to the scale. */
   function dismiss() {
     quiet();
+    setTouched(null);
+    setStruck(null);
     setPinned(null);
     setHeld(false);
   }
@@ -523,6 +539,7 @@ export default function Game() {
     if (next === instrument) return;
     quiet();
     setInstrument(next);
+    setTouched(null);
     setStruck(null);
     setReached(null);
     audio.setSound(sounds[next]);
@@ -721,7 +738,9 @@ export default function Game() {
     text = studied.about;
     if (guitar && view) {
       const frets = TUNING.map((_, string) => view.spots.find((s) => s.string === string)?.fret ?? "×");
-      text += ` Frets from the thickest string: ${frets.join("-")}.`;
+      const barre = view.spots.filter((s) => s.finger === 1);
+      const flat = barre.length > 1 ? ` Lay finger 1 flat across fret ${barre[0].fret}.` : "";
+      text = `Frets from the thickest string: ${frets.join("-")}.${flat} ${text}`;
     }
   }
 
@@ -739,6 +758,7 @@ export default function Game() {
     const about: Record<string, string> = { Root: "names the chord", Third: "makes it major or minor", Fifth: "gives it body" };
     legend.length = 0;
     studied.tones.forEach((t, i) => legend.push({ kind: TONES[i], name: roleName(t.degree), notes: [t.name], about: guitar ? "" : about[roleName(t.degree)] ?? "" }));
+    legend.push({ kind: "finger", name: guitar ? "Index" : "Right thumb", notes: [], about: "" });
     if (guitar) legend.push({ kind: "open", name: "Open", notes: [], about: "ring it without pressing" }, { kind: "skip", name: "Skip", notes: [], about: "don't play this string" });
   }
 
@@ -856,7 +876,7 @@ export default function Game() {
               ))}
             </ul>
           )}
-          <p className="heard" aria-hidden="true">{tone && studied ? `${tone.name}, ${tone.degree === "1" ? "root" : intervalName(tone.degree).toLowerCase()} of ${studied.full}` : heard ? `${heard.name}, ${intervalName(heard.degree).toLowerCase()}` : struck !== null ? "Outside the scale" : ""}</p>
+          <p className="heard" aria-hidden="true">{tone && studied ? `${tone.name}, ${tone.degree === "1" ? "root" : intervalName(tone.degree).toLowerCase()} of ${studied.full}` : struck === null ? "" : studied ? `${heard?.name ?? plainName(struck)}, not in this chord` : heard ? `${heard.name}, ${intervalName(heard.degree).toLowerCase()}` : `${plainName(struck)}, outside the scale`}</p>
         </div>
 
         <canvas ref={canvas} className="stage" aria-hidden="true" />
@@ -867,7 +887,6 @@ export default function Game() {
             const note = names.get(midi % 12);
             const slot = playable.findIndex((n) => n.midi === midi);
             const part = view?.keys.includes(midi) ? view.pcs.indexOf(midi % 12) : -1;
-            const shown = free ? !isBlack(midi) || marks[midi % 12] !== "blank" : !!note;
             return (
               <Touch
                 key={midi}
@@ -875,15 +894,18 @@ export default function Game() {
                 data-black={isBlack(midi) || undefined}
                 data-midi={midi}
                 data-tone={part >= 0 ? TONES[part] : undefined}
-                data-faded={(view?.solo && part < 0) || undefined}
-                aria-label={note ? note.name.replace("♭", " flat").replace("♯", " sharp") + (midi > HIGH - 12 ? ", upper" : "") : `Key ${i + 1}, outside the scale`}
+                data-touched={touched?.midi === midi || undefined}
+                data-outside={!note || undefined}
+                data-faded={(view?.solo && part < 0 && touched?.midi !== midi) || undefined}
+                aria-label={note ? note.name.replace("♭", " flat").replace("♯", " sharp") + (midi > HIGH - 12 ? ", upper" : "") : `${plainName(midi).replace("♭", " flat").replace("♯", " sharp")}, outside the scale`}
                 aria-pressed={mode === "build" ? picked.includes((midi - root) % 12) : undefined}
                 style={r}
                 onPlay={(slide) => press(midi, slide ? 0.7 : 0.85, slide)}
               >
-                {shown && <b>{note?.name}</b>}
+                {part >= 0 && <em>{hand.get(midi)}</em>}
+                <b>{note?.name ?? plainName(midi)}</b>
                 {studied && part >= 0 && <i>{roleShort(studied.tones[part].degree)}</i>}
-                {shown && !studied && slot >= 0 && playable.length <= 8 && <kbd>{LETTERS[slot].toUpperCase()}</kbd>}
+                {!studied && slot >= 0 && playable.length <= 8 && <kbd>{LETTERS[slot].toUpperCase()}</kbd>}
               </Touch>
             );
           })}
@@ -896,10 +918,11 @@ export default function Game() {
             const mark = marks[midi % 12];
             const inShape = shape.has(i);
             const part = inShape && view ? view.pcs.indexOf(midi % 12) : -1;
-            const main = inShape || (onPath.has(i) && !shape.size);
+            const here = !!touched?.spot && spotIndex(touched.spot) === i;
+            const main = inShape || here || (onPath.has(i) && !shape.size);
             /** A string the chord leaves out, marked behind the nut. */
             const skipped = shape.size > 0 && !spot.fret && !view?.spots.some((s) => s.string === spot.string);
-            const named = inShape || (!view?.solo && !skipped && mark !== "out" && mark !== "blank" && (onPath.has(i) || allNotes));
+            const named = inShape || here || (!view?.solo && !skipped && mark !== "out" && mark !== "blank" && (onPath.has(i) || allNotes));
             const place = `string ${6 - spot.string}, ${spot.fret ? `fret ${spot.fret}` : "open"}`;
             return (
               <Touch
@@ -908,16 +931,18 @@ export default function Game() {
                 data-mark={mark}
                 data-main={main || undefined}
                 data-tone={part >= 0 ? TONES[part] : undefined}
+                data-touched={here || undefined}
                 data-open={(inShape && !spot.fret) || undefined}
                 // Tab walks through the fingering, not all ninety-six places on the neck.
                 tabIndex={(view?.solo ? inShape : onPath.has(i)) ? 0 : -1}
-                aria-label={`${note ? note.name.replace("♭", " flat").replace("♯", " sharp") : "Outside the scale"}, ${place}`}
+                aria-label={`${note ? note.name.replace("♭", " flat").replace("♯", " sharp") : `${plainName(midi)}, outside the scale`}, ${place}${shape.get(i) ? `, finger ${shape.get(i)}` : ""}`}
                 aria-pressed={mode === "build" ? picked.includes((midi - root + 12) % 12) : undefined}
                 style={r}
                 onPlay={(slide) => press(midi, slide ? 0.65 : 0.85, slide, spot)}
               >
-                {named && <b>{note?.name}</b>}
-                {skipped && <i>×</i>}
+                {named && <b>{note?.name ?? plainName(midi)}</b>}
+                {!!shape.get(i) && <em>{shape.get(i)}</em>}
+                {skipped && !here && <i>×</i>}
               </Touch>
             );
           })}

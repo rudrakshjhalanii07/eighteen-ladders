@@ -53,6 +53,8 @@ type Wire = {
   hit: number; fret: number;
 };
 
+const OUTSIDE = new THREE.Color("#d9d2c4");
+
 /** How brightly a played note is lit: full while it is struck, then fading. */
 const lit = (t: number) => (t < 0.25 ? 1 : t < 2 ? Math.exp(-(t - 0.25) * 4.5) : 0);
 
@@ -117,6 +119,8 @@ export class GuitarPage implements Page {
   private focus: Spot[] = [];
   /** The chord being held, if any. */
   private shape: Spot[] = [];
+  /** The last place the player touched, or -1. */
+  private touched = -1;
   private struck: { midi: number; spot?: Spot }[] = [];
   private textures: THREE.Texture[] = [];
   private top!: THREE.MeshPhysicalMaterial;
@@ -382,6 +386,7 @@ export class GuitarPage implements Page {
     this.all = all;
   }
 
+  setTouched(spot: Spot | null) { this.touched = spot ? spotIndex(spot) : -1; }
   setShape(shape: Spot[]) { this.shape = shape; }
 
   strike(midi: number, spot?: Spot) { this.struck.push({ midi, spot }); }
@@ -440,8 +445,9 @@ export class GuitarPage implements Page {
       const mark = look.marks[d.pc];
       const tone = chord && shape.has(spotIndex(d.spot)) ? chord.pcs.indexOf(d.pc) : -1;
       // Under a chord the fingering steps back. Open strings of a chord are drawn as rings by the page.
-      const main = tone >= 0 || (!shape.size && this.path.has(spotIndex(d.spot)));
-      const on = tone >= 0 ? d.spot.fret > 0 : mark !== "out" && mark !== "blank" && !chord?.solo && (this.path.has(spotIndex(d.spot)) || this.all);
+      const touched = tone < 0 && spotIndex(d.spot) === this.touched;
+      const main = tone >= 0 || touched || (!shape.size && this.path.has(spotIndex(d.spot)));
+      const on = tone >= 0 ? d.spot.fret > 0 : touched || (mark !== "out" && mark !== "blank" && !chord?.solo && (this.path.has(spotIndex(d.spot)) || this.all));
       const soft = tone >= 0;
       const glow = soft ? swell(now - d.hit) : lit(now - d.hit);
       const size = on ? (tone >= 0 ? 1.05 : main ? 1 : 0.8) * (chord && !shape.size && chord.pcs.includes(d.pc) ? 1.14 : 1) : glow > 0.05 ? 0.8 : 0.001;
@@ -450,6 +456,9 @@ export class GuitarPage implements Page {
       d.mesh.visible = d.size > 0.05;
       if (!d.mesh.visible && !soft) continue;
       this.tint.copy(tone >= 0 ? [look.home, look.signature, look.plain][tone] : mark === "home" ? look.home : mark === "signature" ? look.signature : mark === "wrong" ? this.wrong : look.plain);
+      // A touched note takes its colour from the chord or the scale, and stays plain if it belongs to neither.
+      if (touched && shape.size) this.tint.copy([look.home, look.signature, look.plain][chord?.pcs.indexOf(d.pc) ?? -1] ?? OUTSIDE);
+      else if (touched && (mark === "out" || mark === "blank")) this.tint.copy(OUTSIDE);
       if (!main && on) this.tint.lerp(this.shade, 0.72);
       d.color.lerp(this.tint, gentle);
       // Mostly its own light, so the colour stays vivid under the lamp.

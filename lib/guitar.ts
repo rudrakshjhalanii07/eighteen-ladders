@@ -43,30 +43,51 @@ export function nearest(midi: number, fret: number): Spot | undefined {
     .sort((a, b) => Math.abs(a.fret - fret) - Math.abs(b.fret - fret))[0];
 }
 
+/** A place in a chord and the finger that holds it: 1 is the index, 4 the little finger, 0 an open string. */
+export type Held = Spot & { finger: number };
+
 /**
- * The shapes guitarists learn first, low string to high, by the half steps above the root.
- * The first string played is the root. "open" shapes only work where they are; the rest slide up the neck.
+ * The shapes guitarists learn first, low string to high, by the half steps above the root. Frets, then fingers.
+ * The first string played is the root. "open" shapes only work where they are; the rest slide up the neck,
+ * where the index finger takes over from the open strings.
  */
-const SHAPES: Record<string, { open?: string[]; slide: string[] }> = {
-  "4,7": { open: ["x32010", "320003", "xx0232"], slide: ["022100", "x02220"] },
-  "3,7": { open: ["xx0231"], slide: ["022000", "x02210"] },
-  "3,6": { open: ["xx0131"], slide: ["0120xx", "x0121x"] },
-  "4,8": { open: ["x32110", "xx0332"], slide: ["x2100x", "xx2110", "x03221"] },
-  "7": { slide: ["022xxx", "x022xx"] },
+const SHAPES: Record<string, { open?: [string, string][]; slide: [string, string, string][] }> = {
+  "4,7": { open: [["x32010", "x32010"], ["320003", "210003"], ["xx0232", "xx0132"]], slide: [["022100", "023100", "134211"], ["x02220", "x01230", "x12341"]] },
+  "3,7": { open: [["xx0231", "xx0231"]], slide: [["022000", "023000", "134111"], ["x02210", "x02310", "x13421"]] },
+  "3,6": { open: [["xx0131", "xx0132"]], slide: [["0120xx", "0120xx", "1231xx"], ["x0121x", "x0132x", "x1243x"]] },
+  "4,8": { open: [["x32110", "x32110"], ["xx0332", "xx0231"]], slide: [["x2100x", "x2100x", "x3211x"], ["xx2110", "xx2110", "xx4231"], ["x03221", "x04231", "x14332"]] },
+  "7": { slide: [["022xxx", "012xxx", "134xxx"], ["x022xx", "x012xx", "x134xx"]] },
 };
-const read = (shape: string): Spot[] => [...shape].flatMap((c, string) => (c === "x" ? [] : { string, fret: Number(c) }));
+const read = (frets: string, fingers: string, up = 0): Held[] =>
+  [...frets].flatMap((c, string) => (c === "x" ? [] : { string, fret: Number(c) + up, finger: Number(fingers[string]) }));
 const highest = (shape: Spot[]) => Math.max(...shape.map((s) => s.fret));
 
-/** How a chord is played, with its root in the bass: the familiar shape if it has one, otherwise the easiest that fits a hand. */
-export function shapeOf(pcs: number[]): Spot[] {
+/** How a chord is played, with its first note in the bass: the familiar shape if it has one, otherwise the easiest that fits a hand. */
+export function shapeOf(pcs: number[]): Held[] {
   const known = SHAPES[pcs.slice(1).map((pc) => (pc - pcs[0] + 12) % 12).join()];
-  if (!known) return easiest(pcs);
-  const open = (known.open ?? []).map(read).filter((shape) => midiAt(shape[0]) % 12 === pcs[0]);
-  const slid = known.slide.map(read).map((shape) => {
-    const up = (pcs[0] - midiAt(shape[0]) + 120) % 12;
-    return shape.map((s) => ({ ...s, fret: s.fret + up }));
+  if (!known) return fingered(easiest(pcs));
+  const open = (known.open ?? []).map(([frets, fingers]) => read(frets, fingers)).filter((shape) => midiAt(shape[0]) % 12 === pcs[0]);
+  const slid = known.slide.map(([frets, still, moved]) => {
+    const up = (pcs[0] - midiAt(read(frets, still)[0]) + 120) % 12;
+    return read(frets, up ? moved : still, up);
   });
   return [...open, ...slid].reduce((a, b) => (highest(b) < highest(a) ? b : a));
+}
+
+/** Gives each note a finger, reaching up the neck in order. With more notes than fingers, the index lies across the lowest fret. */
+function fingered(shape: Spot[]): Held[] {
+  const held = shape.filter((s) => s.fret).sort((a, b) => a.fret - b.fret || a.string - b.string);
+  const low = held[0]?.fret ?? 0;
+  const barre = held.length > 4;
+  const fingers = new Map<Spot, number>();
+  let last = barre ? 1 : 0;
+  held.forEach((s, i) => {
+    if (barre && s.fret === low) { fingers.set(s, 1); return; }
+    const after = held.length - 1 - i;
+    last = Math.max(last + 1, Math.min(4 - after, s.fret - low + 1));
+    fingers.set(s, last);
+  });
+  return shape.map((s) => ({ ...s, finger: fingers.get(s) ?? 0 }));
 }
 
 /** Tries every shape within four frets that four fingers can hold. */

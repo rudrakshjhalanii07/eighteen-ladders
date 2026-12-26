@@ -190,6 +190,7 @@ kbd { font: inherit; font-size: 13px; font-weight: 500; opacity: .62; }
 .legend li::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 8px; border-radius: 50%; background: var(--plain); vertical-align: -1px; }
 .legend [data-kind="home"]::before { background: var(--home); }
 .legend [data-kind="signature"]::before { background: var(--signature); }
+.legend [data-kind="finger"]::before { content: "1"; width: 15px; height: 15px; margin-right: 6px; border-radius: 4px; background: #f3eee3; color: #1d1d1f; font-size: 11px; font-weight: 700; line-height: 15px; text-align: center; vertical-align: 0; }
 .legend [data-kind="open"]::before { background: none; box-shadow: inset 0 0 0 2px var(--text); }
 .legend [data-kind="skip"]::before { content: "×"; width: auto; height: auto; margin-right: 6px; background: none; font-size: 18px; line-height: 0; vertical-align: -2px; }
 .legend b { font-weight: 620; }
@@ -221,19 +222,31 @@ kbd { font: inherit; font-size: 13px; font-weight: 500; opacity: .62; }
 .spot:focus-visible { outline-offset: -2px; }
 .key { transition: opacity .15s; }
 /* Every key has its name. Those outside the scale stay in the background. */
-.key[data-outside]:not([data-touched]) b { font-weight: 520; opacity: .55; }
+.key[data-outside]:not([data-touched]) b { font-weight: 520; opacity: .7; }
+.key[data-faded][data-outside] b { opacity: 1; }
+.key[data-outside] { color: var(--text); }
 .key[data-faded] { opacity: .5; }
 .key i { font-style: normal; font-size: 13px; font-weight: 560; }
+/* Which finger plays a note of the chord. */
+.key em, .spot em { display: grid; place-items: center; border-radius: 4px; font-style: normal; font-weight: 700; line-height: 1; }
+.key em { width: 21px; height: 21px; margin-bottom: 6px; background: #1d1d1f; color: #f3eee3; font-size: 13px; }
+.key[data-black] em { background: #f3eee3; color: #1d1d1f; }
+.spot em { position: absolute; top: 50%; right: calc(50% + min(18px, 80cqh)); translate: 0 -50%; width: clamp(12px, 74cqh, 17px); height: clamp(12px, 74cqh, 17px); background: #f3eee3; color: #1d1d1f; font-size: clamp(9px, 54cqh, 12px); }
+/* The last note touched. */
+.spot[data-touched]::after { content: ""; position: absolute; top: 50%; left: 50%; width: min(29px, 118cqh); height: min(29px, 118cqh); translate: -50% -50%; border: 2px solid var(--text); border-radius: 50%; pointer-events: none; }
+.key[data-touched] b { padding: 1px 6px; border-radius: 6px; background: #1d1d1f; color: #f3eee3; }
+.key[data-black][data-touched] b { background: #f3eee3; color: #1d1d1f; }
+.spot[data-tone], .spot[data-touched], .spot:has(> i) { container-type: size; }
 /* A chord: every place it is played carries its note. Open strings are rings, unused strings are crossed out. */
-.spot[data-tone], .spot:has(> i) { container-type: size; }
 .spot[data-tone] b { font-size: clamp(10px, 64cqh, 15px); }
 .spot[data-open] b { display: grid; place-items: center; width: min(27px, 100cqh); height: min(27px, 100cqh); border-radius: 50%; border: 2px solid var(--tone); background: var(--bg); color: var(--text); font-size: clamp(9px, 54cqh, 13px); }
-.spot[data-tone] b, .spot > i { animation: settle .35s ease-out; }
+.spot[data-tone] b, .spot > :is(i, em), .key > em { animation: settle .35s ease-out; }
 @keyframes settle { from { opacity: 0; } }
 .spot[data-tone="home"] { --tone: var(--home); }
 .spot[data-tone="signature"] { --tone: var(--signature); }
 .spot[data-tone="plain"] { --tone: var(--plain); }
 .keys[data-small] .key i { display: none; }
+.keys[data-small] .key em { width: 16px; height: 16px; margin-bottom: 3px; font-size: 11px; }
 .spot i { font-style: normal; font-size: clamp(14px, 90cqh, 22px); font-weight: 500; color: var(--text); }
 .failed { position: absolute; bottom: 20%; left: var(--pad); max-width: 50ch; }
 
@@ -300,6 +313,8 @@ kbd { font: inherit; font-size: 13px; font-weight: 500; opacity: .62; }
   .ruler-box { grid-column: 1; }
   .legend { grid-column: 1; justify-content: flex-start; gap: 16px; font-size: 13px; }
   .legend em { display: none; }
+  .legend:has([data-kind="skip"]) { justify-content: space-between; gap: 6px; font-size: 12px; }
+  .legend:has([data-kind="skip"]) li::before { margin-right: 4px; }
   .ruler { --low: 34px; --climb: 14px; gap: 2px; margin-top: 0; }
   .ruler button { grid-template-columns: 1fr; justify-items: center; padding: 0 0 7px; }
   .ruler b { font-size: 14px; }

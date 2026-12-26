@@ -105,6 +105,8 @@ export class Stage {
     this.guitar.setShape(chord?.spots ?? []);
     if (this.guitar.narrow) this.resize();
   }
+  /** The last place the player touched on the neck, which stays marked. */
+  setTouched(spot: Spot | null) { this.guitar.setTouched(spot); }
   setHome(midi: number) {
     if (this.piano.home === midi) return;
     this.piano.home = midi;

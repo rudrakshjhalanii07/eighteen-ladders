@@ -133,8 +133,9 @@ export class PianoPage implements Page {
       // The keys of a chord stay stained in its colours.
       k.mat.color.lerp(tone < 0 ? base : this.stain.copy(base).lerp(color, k.black ? 0.5 : 0.42), ease);
       if (on) k.dotMat.color.lerp(color, ease);
-      const stressed = tone >= 0 || (chord && !chord.keys.length && chord.pcs.includes(k.midi % 12));
-      const size = !on || (chord?.solo && tone < 0) ? 0.001 : stressed ? 1.75 : 1;
+      const stressed = chord && !chord.keys.length && chord.pcs.includes(k.midi % 12);
+      // The page writes a finger number where a chord's dots would be.
+      const size = !on || tone >= 0 || chord?.solo ? 0.001 : stressed ? 1.75 : 1;
       k.dot.visible = on || k.dot.scale.x > 0.05;
       k.dot.scale.setScalar(k.dot.scale.x + (size - k.dot.scale.x) * ease);
       const t = now - k.hit;
