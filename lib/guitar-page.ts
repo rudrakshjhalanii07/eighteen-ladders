@@ -56,6 +56,13 @@ type Wire = {
 /** How brightly a played note is lit: full while it is struck, then fading. */
 const lit = (t: number) => (t < 0.25 ? 1 : t < 2 ? Math.exp(-(t - 0.25) * 4.5) : 0);
 
+/** The same for a chord, where up to six notes light at once: it swells gently and takes its time to fade. */
+const swell = (t: number) => {
+  if (t < 0 || t > 3) return 0;
+  const rise = Math.min(1, t / 0.1);
+  return rise * rise * (3 - 2 * rise) * Math.exp(-Math.max(0, t - 0.1) * 2.4);
+};
+
 /** Joins cross-sections, each a list of [y, z] with the same number of points, into one skin. */
 function loft(sections: { x: number; ring: [number, number][] }[], closed = true) {
   const around = sections[0].ring.length;
@@ -427,45 +434,52 @@ export class GuitarPage implements Page {
 
     const { chord } = look;
     const shape = new Set(this.shape.map(spotIndex));
+    // Dots come and go at half the pace of everything else.
+    const gentle = 1 - Math.sqrt(1 - ease);
     for (const d of this.dots) {
       const mark = look.marks[d.pc];
       const tone = chord && shape.has(spotIndex(d.spot)) ? chord.pcs.indexOf(d.pc) : -1;
       // Under a chord the fingering steps back. Open strings of a chord are drawn as rings by the page.
       const main = tone >= 0 || (!shape.size && this.path.has(spotIndex(d.spot)));
       const on = tone >= 0 ? d.spot.fret > 0 : mark !== "out" && mark !== "blank" && !chord?.solo && (this.path.has(spotIndex(d.spot)) || this.all);
-      const glow = lit(now - d.hit);
+      const soft = tone >= 0;
+      const glow = soft ? swell(now - d.hit) : lit(now - d.hit);
       const size = on ? (tone >= 0 ? 1.05 : main ? 1 : 0.8) * (chord && !shape.size && chord.pcs.includes(d.pc) ? 1.14 : 1) : glow > 0.05 ? 0.8 : 0.001;
-      d.size += (size - d.size) * ease;
-      d.mesh.scale.setScalar(d.size * (1 + glow * 0.32));
+      d.size += (size - d.size) * gentle;
+      d.mesh.scale.setScalar(d.size * (1 + glow * (soft ? 0.17 : 0.32)));
       d.mesh.visible = d.size > 0.05;
-      if (!d.mesh.visible) continue;
+      if (!d.mesh.visible && !soft) continue;
       this.tint.copy(tone >= 0 ? [look.home, look.signature, look.plain][tone] : mark === "home" ? look.home : mark === "signature" ? look.signature : mark === "wrong" ? this.wrong : look.plain);
       if (!main && on) this.tint.lerp(this.shade, 0.72);
-      d.color.lerp(this.tint, ease);
+      d.color.lerp(this.tint, gentle);
       // Mostly its own light, so the colour stays vivid under the lamp.
-      d.mat.color.copy(d.color).lerp(this.shade, glow);
-      d.mat.emissive.copy(this.hot);
-      d.mat.emissiveIntensity = glow * 1.25;
+      // In a chord each note keeps its own colour and brightens.
+      d.mat.color.copy(d.color).lerp(this.shade, soft ? 0 : glow);
+      d.mat.emissive.copy(soft ? d.color : this.hot);
+      d.mat.emissiveIntensity = glow * (soft ? 0.6 : 1.25);
     }
 
     for (const w of this.wires) {
       const t = now - w.hit;
-      const glow = lit(t);
+      const string = this.wires.indexOf(w);
+      const soft = shape.has(spotIndex({ string, fret: w.fret }));
+      const glow = soft ? swell(t) * 0.5 : lit(t);
       w.mat.emissive.copy(look.home);
       w.mat.emissiveIntensity = glow * 0.9;
-      w.ring.visible = t < 0.7;
+      // A chord's halos are fainter, slower and in the colour of each note.
+      const life = soft ? 0.95 : 0.7;
+      w.ring.visible = t < life;
       if (w.ring.visible) {
-        const string = this.wires.indexOf(w);
         const x = spotX({ string, fret: w.fret });
         w.ring.position.set(x, stringY(string, x) + 2.4, stringZ(string, x));
-        w.ring.scale.setScalar(1.35 + 1.5 * (1 - (1 - t / 0.7) ** 3));
-        w.ringMat.color.copy(this.hot);
-        w.ringMat.opacity = 1 - t / 0.7;
+        w.ring.scale.setScalar(1.35 + (soft ? 0.75 : 1.5) * (1 - (1 - t / life) ** 3));
+        w.ringMat.color.copy(soft ? this.dots[spotIndex({ string, fret: w.fret })].color : this.hot);
+        w.ringMat.opacity = (1 - t / life) * (soft ? 0.5 : 1);
       }
       w.from.value = fretX(w.fret);
       // Too fast to follow, so the frames catch it at different points and the eye sees a blur.
-      w.shake.value = t < 2.5 ? 1.5 * Math.exp(-t * 2.6) * Math.sin(now * 187) * (1 - w.fret / 40) : 0;
-      w.press.value = w.fret && t < 0.6 ? 1.3 * Math.min(1, (0.6 - t) * 6) : 0;
+      w.shake.value = t < 2.5 ? (soft ? 1 : 1.5) * Math.exp(-t * 2.6) * Math.sin(now * 187) * (1 - w.fret / 40) : 0;
+      w.press.value = !soft && w.fret && t < 0.6 ? 1.3 * Math.min(1, (0.6 - t) * 6) : 0;
     }
   }
 

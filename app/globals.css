@@ -228,6 +228,8 @@ kbd { font: inherit; font-size: 13px; font-weight: 500; opacity: .62; }
 .spot[data-tone], .spot:has(> i) { container-type: size; }
 .spot[data-tone] b { font-size: clamp(10px, 64cqh, 15px); }
 .spot[data-open] b { display: grid; place-items: center; width: min(27px, 100cqh); height: min(27px, 100cqh); border-radius: 50%; border: 2px solid var(--tone); background: var(--bg); color: var(--text); font-size: clamp(9px, 54cqh, 13px); }
+.spot[data-tone] b, .spot > i { animation: settle .35s ease-out; }
+@keyframes settle { from { opacity: 0; } }
 .spot[data-tone="home"] { --tone: var(--home); }
 .spot[data-tone="signature"] { --tone: var(--signature); }
 .spot[data-tone="plain"] { --tone: var(--plain); }

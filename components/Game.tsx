@@ -39,8 +39,8 @@ const SOUNDS: Record<Instrument, { id: Sound; name: string; levels: number[] }[]
 ] };
 const PAGES: { id: Instrument; name: string }[] = [{ id: "piano", name: "Piano" }, { id: "guitar", name: "Guitar" }];
 const ROOT_STRINGS = [{ id: "0", name: "Home on 6th" }, { id: "1", name: "5th" }, { id: "2", name: "4th" }];
-/** Seconds between the strings of a strum. */
-const STRUM = 0.028;
+/** When each string of a strum sounds, in seconds: an unhurried roll that eases into the last note. */
+const strum = (i: number) => i * 0.12 + i * i * 0.006;
 const BACKINGS: { id: Backing; name: string; levels: number[] }[] = [
   { id: "chords", name: "Chords", levels: [1, 0.85, 0.85, 0.85, 0.85, 0.85, 0.7, 0.45] },
   { id: "arpeggio", name: "Arpeggio", levels: [0.25, 0.5, 0.75, 1, 0.25, 0.5, 0.75, 1] },
@@ -64,6 +64,9 @@ const shuffle = <T,>(list: T[]) => {
 };
 /** Moves a pitch class into the octave starting at `low`. */
 const fold = (pc: number, low: number) => low + ((((pc - low) % 12) + 12) % 12);
+
+/** Nothing to press here. The hairline gaps inside a group of controls count as controls. */
+const isEmpty = (target: EventTarget) => target instanceof Element && !target.closest("button, label, input, .cells, .dial, .ruler, .family");
 
 type Run = { phase: "ready" | "running" | "paused" | "over"; catches: number; drops: number; pattern: string; weak: string | null; mixed: boolean };
 const NO_RUN: Run = { phase: "ready", catches: 0, drops: 0, pattern: "", weak: null, mixed: false };
@@ -108,7 +111,7 @@ export default function Game() {
   const [backing, setBacking] = useState<Backing>("chords");
   const [rolling, setRolling] = useState(false);
   const [chordAt, setChordAt] = useState(0);
-  /** A chord the player tapped, as a position in the scale. It stays until dismissed. */
+  /** A chord the player tapped, as a position in the scale. It stays until a tap on an empty part of the page. */
   const [pinned, setPinned] = useState<number | null>(null);
   /** The loop is paused on a chord, which stays in view. */
   const [held, setHeld] = useState(false);
@@ -134,6 +137,7 @@ export default function Game() {
   const pausedAt = useRef(0);
   const tour = useRef<{ midi: number; t: number; spot?: Spot }[]>([]);
   const freshHarmony = useRef(true);
+  const emptyPress = useRef<{ x: number; y: number } | null>(null);
   const info = useRef<HTMLDivElement>(null);
   const deck = useRef<HTMLElement>(null);
 
@@ -378,16 +382,16 @@ export default function Game() {
     audio.wake();
     quiet();
     setStruck(null);
-    const start = clock() + (apart ? 0.05 : 0);
-    const gap = apart ? 0.55 : guitar ? STRUM : 0;
-    const line = placesOf(pcs).map((n, i) => ({ ...n, t: start + i * gap }));
-    line.forEach(({ midi, t, spot }) => audio.note(midi, t, 0.62, spot?.string));
+    const rolled = guitar && !apart;
+    const start = clock() + (apart || rolled ? 0.05 : 0);
+    const line = placesOf(pcs).map((n, i) => ({ ...n, t: start + (apart ? i * 0.55 : rolled ? strum(i) : 0) }));
+    // A lighter touch is also a warmer one. The top note sings out a little.
+    line.forEach(({ midi, t, spot }, i) => audio.note(midi, t, rolled ? (i === line.length - 1 ? 0.54 : 0.46) : 0.62, spot?.string));
     tour.current = line;
   }
-  /** Shows a chord and keeps it in view. The one already showing is put away. */
+  /** Plays a chord and keeps it in view. Tapping it again plays it again. */
   function tapChord(i: number) {
     if (mode === "juggle") { playChord(chords[i].pcs); return; }
-    if (i === focus) { dismiss(); return; }
     if (rolling) hold();
     // A chord from the loop is also where the loop carries on.
     const inLoop = scale.chords.indexOf(i);
@@ -395,6 +399,14 @@ export default function Game() {
     setPinned(i);
     playChord(chords[i].pcs);
   }
+  /** Remembers where a press on an empty part of the page began, so that swipes and slides across the keys don't count as taps. */
+  function pressPage(e: React.PointerEvent) { emptyPress.current = isEmpty(e.target) ? { x: e.clientX, y: e.clientY } : null; }
+  function tapPage(e: React.MouseEvent) {
+    const from = emptyPress.current;
+    emptyPress.current = null;
+    if (studied && from && isEmpty(e.target) && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 8) dismiss();
+  }
+  /** Back to the scale. */
   function dismiss() {
     quiet();
     setPinned(null);
@@ -737,7 +749,7 @@ export default function Game() {
     run.phase === "running" ? "Pause" : run.phase === "paused" ? "Resume" : mode === "juggle" ? (run.phase === "over" ? "Juggle again" : "Start juggling") : rolling ? (harmony ? "Pause" : "Stop") : held ? "Resume" : "Play along";
 
   return (
-    <main className="desk" data-theme={theme} data-mode={mode} data-secret={(mode === "build" && verdict !== "right") || undefined}>
+    <main className="desk" data-theme={theme} data-mode={mode} data-secret={(mode === "build" && verdict !== "right") || undefined} onPointerDown={pressPage} onClick={tapPage}>
       <Splash ready={ready || failed} />
       <header className="top">
         <p className="brand"><Logo raised={mode === "play" && scaleId === "lydian"} />Eighteen Ladders</p>
