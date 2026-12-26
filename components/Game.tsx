@@ -151,7 +151,8 @@ export default function Game() {
   const wide = rects.piano;
   const span = wide.length ? wide[wide.length - 1].left + wide[wide.length - 1].width - wide[0].left : undefined;
   const live = run.phase === "running" || run.phase === "paused";
-  const chordIndex = chordAt % chords.length;
+  /** The chord sounding now, as a position in the scale. */
+  const chordIndex = scale.chords[chordAt % scale.chords.length];
 
   const marks: Mark[] = useMemo(
     () =>
@@ -203,14 +204,14 @@ export default function Game() {
   });
 
   const beat = useEffectEvent((b: number, t: number, seconds: number) => {
-    const index = Math.floor(b / 4) % chords.length;
+    const index = Math.floor(b / 4) % scale.chords.length;
     const inBar = b % 4;
     // Beats are scheduled slightly early; the light waits for the sound.
     setTimeout(() => {
       setPulse(inBar);
       if (inBar === 0) setChordAt(index);
     }, Math.max(0, (t - clock()) * 1000));
-    const { pcs } = chords[index];
+    const { pcs } = chords[scale.chords[index]];
     const voices = pcs.map((pc) => fold(pc, 52));
     // A new scale or key is voiced on the very next beat instead of waiting for the bar.
     const start = inBar === 0 || freshHarmony.current;
@@ -816,6 +817,8 @@ export default function Game() {
               <button
                 key={i}
                 type="button"
+                data-loop={scale.chords.includes(i) || undefined}
+                title={scale.chords.includes(i) ? "In the backing loop" : undefined}
                 data-now={(rolling && i === chordIndex && backing !== "drone" && backing !== "click") || undefined}
                 onClick={() => playChord(c.pcs)}
               >

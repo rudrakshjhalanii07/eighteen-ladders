@@ -231,13 +231,22 @@ kbd { font: inherit; font-size: 13px; font-weight: 500; opacity: .62; }
 .tempo .fader { flex: 1; border-radius: 3px; min-width: 96px; }
 .chords > button { flex-direction: column; gap: 5px; min-width: 76px; line-height: 1.1; }
 .chords .glyph { height: 8px; }
+/* The chords the band plays carry an underline. */
+.chords > button[data-loop] { box-shadow: inset 0 -3px 0 var(--home); }
+@media (max-width: 1640px) { .backing .glyph { display: none; } .transport .chords > button { min-width: 56px; padding: 0 7px; } }
+/* Up to eight chords need a row of their own once the bar gets narrow. */
+@media (max-width: 1400px) {
+  .transport { flex-wrap: wrap; gap: 6px 12px; padding-block: 8px; }
+  .chords { flex: 1 1 100%; }
+  .transport .chords > button { flex: 1; min-width: 0; padding: 0 3px; }
+}
 
 @media (max-width: 1140px) { .info:has(.ruler) .say p { min-height: 2.9em; } .neck::before { height: 190px; } }
 @media (max-width: 719px) { .keys.neck { overflow: hidden; } }
-@media (max-width: 1300px) { .backing .glyph { display: none; } .go { min-width: 176px; } .midi { display: none; } }
+@media (max-width: 1300px) { .go { min-width: 176px; } .midi { display: none; } }
 @media (max-width: 1240px) { .sounds .glyph { display: none; } }
-@media (max-width: 1080px) { .output > .fader { display: none; } .go kbd { display: none; } .tempo { flex-basis: 190px; } .chords > button { min-width: 58px; padding: 0 8px; } }
-@media (max-width: 1000px) { .go { min-width: 140px; } .go .beats { display: none; } .tempo { flex-basis: 170px; } .tempo > button { padding: 0 11px; } .transport { gap: 8px; } .transport .cells > button { padding: 0 10px; } .chords > button { min-width: 48px; } .chords .glyph { gap: 1px; } .chords .glyph i { width: 2px; } }
+@media (max-width: 1080px) { .output > .fader { display: none; } .go kbd { display: none; } .tempo { flex-basis: 190px; } }
+@media (max-width: 1000px) { .go { min-width: 140px; } .go .beats { display: none; } .tempo { flex-basis: 170px; } .tempo > button { padding: 0 11px; } .transport { gap: 8px; } .transport .cells > button { padding: 0 10px; } .chords .glyph { gap: 1px; } .chords .glyph i { width: 2px; } }
 @media (max-height: 740px) {
   .matrix { padding-block: 8px; }
   .dial { width: 160px; height: 160px; }
@@ -283,7 +292,7 @@ kbd { font: inherit; font-size: 13px; font-weight: 500; opacity: .62; }
   .tempo { flex: 1 1 180px; }
   .backing, .chords { flex: 1 1 100%; }
   .backing > button { flex: 1; padding: 0; }
-  .chords > button { flex: 1; min-width: 0; padding: 0 4px; }
+  .transport .chords > button { padding: 0; font-size: clamp(11px, 3.3vw, 13px); }
 }
 
 /* Brand */

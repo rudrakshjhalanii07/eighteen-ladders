@@ -11,7 +11,7 @@ export type Scale = {
   degrees: string[];
   /** The degrees that give the scale its particular sound. */
   signature: string[];
-  /** Four chords, as positions in the scale, that show off its colour. */
+  /** The backing loop, one chord a bar, as positions in the scale that show off its colour. */
   chords: number[];
   about: string;
 };
@@ -123,11 +123,11 @@ export function notesOf(scale: Scale, root: number, home = homeMidi(root)): Note
 
 export type Chord = { name: string; pcs: number[] };
 
-/** Triads stacked from the scale itself: every other note from the chord's own root. */
+/** A triad on every note of the scale, stacked from the scale itself. Chromatic keeps one bare fifth. */
 export function chordsOf(scale: Scale, root: number): Chord[] {
   const notes = notesOf(scale, root).slice(0, -1);
   const n = notes.length;
-  return scale.chords.map((c) => {
+  return notes.slice(0, n === 12 ? 1 : n).map((_, c) => {
     const picks = n === 12 ? [0, 7] : [c, c + 2, c + 4];
     const tones = picks.map((i) => notes[i % n]);
     const pcs = tones.map((t) => t.midi % 12);
