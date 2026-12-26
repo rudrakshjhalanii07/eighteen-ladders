@@ -6,8 +6,17 @@ import type { Spot } from "./guitar";
 export type Mark = "home" | "signature" | "plain" | "out" | "blank" | "wrong";
 export type Rect = { left: number; top: number; width: number; height: number };
 
+/** Colours of a chord's notes, from the root up. */
+export const TONES = ["home", "signature", "plain"] as const;
+
+/**
+ * The chord to show. `keys` and `spots` are the exact places it is played; with none, its notes are only stressed.
+ * `solo` clears everything else away. Colours follow the order of `pcs`: root, then the notes above it.
+ */
+export type ChordView = { pcs: number[]; keys: number[]; spots: Spot[]; solo: boolean };
+
 /** What the current scale looks like, shared by every instrument. Marks are per pitch class. */
-export type Look = { marks: Mark[]; chord: number[]; home: THREE.Color; signature: THREE.Color; plain: THREE.Color };
+export type Look = { marks: Mark[]; chord: ChordView | null; home: THREE.Color; signature: THREE.Color; plain: THREE.Color };
 
 /** One instrument in its own scene, laid out to fill the stage. */
 export interface Page {

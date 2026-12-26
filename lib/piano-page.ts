@@ -77,6 +77,8 @@ export class PianoPage implements Page {
     }
   }
 
+  private stain = new THREE.Color();
+
   setTheme(c: StageColors) {
     this.lacquer.color.set(c.lacquer);
     this.felt.color.set(c.felt);
@@ -123,11 +125,16 @@ export class PianoPage implements Page {
       const mark = look.marks[k.midi % 12];
       const on = mark !== "out" && mark !== "blank";
       const base = k.black ? (on ? COLORS.ebonyIn : COLORS.ebony) : mark === "out" ? COLORS.ivoryOut : COLORS.ivory;
-      k.mat.color.lerp(base, ease);
       const tint =
         mark === "home" ? look.home : mark === "signature" ? look.signature : mark === "wrong" ? COLORS.wrong : look.plain;
-      if (on) k.dotMat.color.lerp(tint, ease);
-      const size = on ? (look.chord.includes(k.midi % 12) ? 1.75 : 1) : 0.001;
+      const { chord } = look;
+      const tone = chord?.keys.includes(k.midi) ? chord.pcs.indexOf(k.midi % 12) : -1;
+      const color = tone < 0 ? tint : [look.home, look.signature, look.plain][tone];
+      // The keys of a chord stay stained in its colours.
+      k.mat.color.lerp(tone < 0 ? base : this.stain.copy(base).lerp(color, k.black ? 0.5 : 0.42), ease);
+      if (on) k.dotMat.color.lerp(color, ease);
+      const stressed = tone >= 0 || (chord && !chord.keys.length && chord.pcs.includes(k.midi % 12));
+      const size = !on || (chord?.solo && tone < 0) ? 0.001 : stressed ? 1.75 : 1;
       k.dot.visible = on || k.dot.scale.x > 0.05;
       k.dot.scale.setScalar(k.dot.scale.x + (size - k.dot.scale.x) * ease);
       const t = now - k.hit;

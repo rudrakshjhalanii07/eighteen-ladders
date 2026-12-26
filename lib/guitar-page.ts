@@ -108,6 +108,8 @@ export class GuitarPage implements Page {
   private path = new Set<number>();
   private all = false;
   private focus: Spot[] = [];
+  /** The chord being held, if any. */
+  private shape: Spot[] = [];
   private struck: { midi: number; spot?: Spot }[] = [];
   private textures: THREE.Texture[] = [];
   private top!: THREE.MeshPhysicalMaterial;
@@ -373,6 +375,8 @@ export class GuitarPage implements Page {
     this.all = all;
   }
 
+  setShape(shape: Spot[]) { this.shape = shape; }
+
   strike(midi: number, spot?: Spot) { this.struck.push({ midi, spot }); }
 
   touchPoint(s: Spot): Point {
@@ -385,11 +389,12 @@ export class GuitarPage implements Page {
     const at = (x: number, y: number, z: number) => toScreen(this.camera, w, h, this.guitar.localToWorld(new THREE.Vector3(x, y, z)));
     // A phone shows the hand position being learned; wider screens show the neck and part of the body.
     const narrow = (this.narrow = w < 720 && this.focus.length > 0);
-    const frets = this.focus.map((s) => s.fret);
+    const frets = (this.shape.length ? this.shape : this.focus).map((s) => s.fret);
     const left = narrow ? Math.max(VIEW.left + 14, fretX(Math.max(0, Math.min(...frets) - 1)) - 24) : VIEW.left;
     const right = narrow ? Math.max(left + 150, fretX(Math.max(...frets)) + 12) : VIEW.right;
     const room = Math.max(120, h - reserve);
-    const tall = (w * 92) / (right - left);
+    // A chord on a phone is drawn larger, so its notes can be read.
+    const tall = (w * (narrow && this.shape.length ? 66 : 92)) / (right - left);
     const span = tall > room ? (w * room) / tall : w;
     // When height is the limit, the extra width shows more of the body.
     const middle = narrow ? (left + right) / 2 : left + ((right - left) * w) / span / 2;
@@ -420,17 +425,21 @@ export class GuitarPage implements Page {
     this.struck = [];
     this.hot.copy(look.home).lerp(WHITE, 0.08);
 
+    const { chord } = look;
+    const shape = new Set(this.shape.map(spotIndex));
     for (const d of this.dots) {
       const mark = look.marks[d.pc];
-      const main = this.path.has(spotIndex(d.spot));
-      const on = mark !== "out" && mark !== "blank" && (main || this.all);
+      const tone = chord && shape.has(spotIndex(d.spot)) ? chord.pcs.indexOf(d.pc) : -1;
+      // Under a chord the fingering steps back. Open strings of a chord are drawn as rings by the page.
+      const main = tone >= 0 || (!shape.size && this.path.has(spotIndex(d.spot)));
+      const on = tone >= 0 ? d.spot.fret > 0 : mark !== "out" && mark !== "blank" && !chord?.solo && (this.path.has(spotIndex(d.spot)) || this.all);
       const glow = lit(now - d.hit);
-      const size = on ? (main ? 1 : 0.8) * (look.chord.includes(d.pc) ? 1.14 : 1) : glow > 0.05 ? 0.8 : 0.001;
+      const size = on ? (tone >= 0 ? 1.05 : main ? 1 : 0.8) * (chord && !shape.size && chord.pcs.includes(d.pc) ? 1.14 : 1) : glow > 0.05 ? 0.8 : 0.001;
       d.size += (size - d.size) * ease;
       d.mesh.scale.setScalar(d.size * (1 + glow * 0.32));
       d.mesh.visible = d.size > 0.05;
       if (!d.mesh.visible) continue;
-      this.tint.copy(mark === "home" ? look.home : mark === "signature" ? look.signature : mark === "wrong" ? this.wrong : look.plain);
+      this.tint.copy(tone >= 0 ? [look.home, look.signature, look.plain][tone] : mark === "home" ? look.home : mark === "signature" ? look.signature : mark === "wrong" ? this.wrong : look.plain);
       if (!main && on) this.tint.lerp(this.shade, 0.72);
       d.color.lerp(this.tint, ease);
       // Mostly its own light, so the colour stays vivid under the lamp.

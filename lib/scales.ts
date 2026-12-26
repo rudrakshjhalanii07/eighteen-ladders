@@ -121,7 +121,19 @@ export function notesOf(scale: Scale, root: number, home = homeMidi(root)): Note
   return [...notes, { midi: home + 12, degree: "8", name: names[0], kind: "home" }];
 }
 
-export type Chord = { name: string; pcs: number[] };
+export type Tone = { pc: number; name: string; /** Counted from the chord's root, not from home. */ degree: string };
+/** `pcs` runs from the lowest note up, and `tones` from the root. */
+export type Chord = { name: string; full: string; about: string; pcs: number[]; tones: Tone[] };
+
+/** Chord types by the half steps of the upper notes above the root. */
+const TYPES: Record<string, { suffix: string; full: string; degrees: string[]; about: string }> = {
+  "4,7": { suffix: "", full: "major", degrees: ["3", "5"], about: "The third is four half steps above the root, which makes the chord sound bright." },
+  "3,7": { suffix: "m", full: "minor", degrees: ["b3", "5"], about: "The third is three half steps above the root instead of four, which makes the chord sound darker." },
+  "3,6": { suffix: "dim", full: "diminished", degrees: ["b3", "b5"], about: "A minor chord with its fifth lowered. It sounds tense and wants to move on." },
+  "4,8": { suffix: "aug", full: "augmented", degrees: ["3", "#5"], about: "A major chord with its fifth raised. It sounds unsettled, as if it is about to change." },
+  "7": { suffix: "5", full: "power chord", degrees: ["5"], about: "Only a root and a fifth. With no third, it is neither major nor minor." },
+};
+const ABOVE = ["1", "b2", "2", "b3", "3", "4", "b5", "5", "b6", "6", "b7", "7"];
 
 /** A triad on every note of the scale, stacked from the scale itself. Chromatic keeps one bare fifth. */
 export function chordsOf(scale: Scale, root: number): Chord[] {
@@ -129,13 +141,31 @@ export function chordsOf(scale: Scale, root: number): Chord[] {
   const n = notes.length;
   return notes.slice(0, n === 12 ? 1 : n).map((_, c) => {
     const picks = n === 12 ? [0, 7] : [c, c + 2, c + 4];
-    const tones = picks.map((i) => notes[i % n]);
-    const pcs = tones.map((t) => t.midi % 12);
-    const shape = pcs.slice(1).map((pc) => (pc - pcs[0] + 12) % 12).join();
-    const suffix = ({ "4,7": "", "3,7": "m", "3,6": "dim", "4,8": "aug", "7": "5" } as Record<string, string>)[shape];
-    return { name: suffix === undefined ? tones.map((t) => t.name).join(" ") : tones[0].name + suffix, pcs };
+    const stack = picks.map((i) => notes[i % n]);
+    const pcs = stack.map((t) => t.midi % 12);
+    // The stack may be a familiar chord with another of its notes at the bottom: C E A is A minor over C.
+    const above = (r: number) => pcs.map((_, i) => (pcs[(r + i) % pcs.length] - pcs[r] + 12) % 12);
+    const turn = pcs.findIndex((_, r) => TYPES[above(r).slice(1).join()]);
+    const from = Math.max(0, turn);
+    const type = TYPES[above(from).slice(1).join()];
+    const degrees = type ? ["1", ...type.degrees] : above(0).map((s) => ABOVE[s]);
+    const letters = stack.map((t) => t.name).join(" ");
+    const [low, base] = [stack[0].name, stack[from].name];
+    const over = from > 0;
+    return {
+      name: type ? base + type.suffix + (over ? `/${low}` : "") : letters,
+      full: type ? `${base} ${type.full}${over ? ` over ${low}` : ""}` : letters,
+      about: !type ? "These notes don't form a major or minor chord, so it goes by the notes themselves."
+        : over ? `The notes of ${base} ${type.full}, with ${low} at the bottom instead of ${base}.` : type.about,
+      pcs,
+      tones: degrees.map((degree, i) => { const at = (from + i) % pcs.length; return { pc: pcs[at], name: stack[at].name, degree }; }),
+    };
   });
 }
+
+/** What a note does in a chord: "Root", "Third", "Fifth". */
+export const roleName = (degree: string) => ["", "Root", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh"][Number(degree.slice(-1))];
+export const roleShort = (degree: string) => ["", "root", "2nd", "3rd", "4th", "5th", "6th", "7th"][Number(degree.slice(-1))];
 
 export const stepSizes = (s: Scale) => {
   const all = [...semitones(s), 12];

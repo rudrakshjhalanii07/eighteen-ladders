@@ -43,26 +43,58 @@ export function nearest(midi: number, fret: number): Spot | undefined {
     .sort((a, b) => Math.abs(a.fret - fret) - Math.abs(b.fret - fret))[0];
 }
 
-/** A chord shape near the nut: its root in the bass and every note within four frets. */
+/**
+ * The shapes guitarists learn first, low string to high, by the half steps above the root.
+ * The first string played is the root. "open" shapes only work where they are; the rest slide up the neck.
+ */
+const SHAPES: Record<string, { open?: string[]; slide: string[] }> = {
+  "4,7": { open: ["x32010", "320003", "xx0232"], slide: ["022100", "x02220"] },
+  "3,7": { open: ["xx0231"], slide: ["022000", "x02210"] },
+  "3,6": { open: ["xx0131"], slide: ["0120xx", "x0121x"] },
+  "4,8": { open: ["x32110", "xx0332"], slide: ["x2100x", "xx2110", "x03221"] },
+  "7": { slide: ["022xxx", "x022xx"] },
+};
+const read = (shape: string): Spot[] => [...shape].flatMap((c, string) => (c === "x" ? [] : { string, fret: Number(c) }));
+const highest = (shape: Spot[]) => Math.max(...shape.map((s) => s.fret));
+
+/** How a chord is played, with its root in the bass: the familiar shape if it has one, otherwise the easiest that fits a hand. */
 export function shapeOf(pcs: number[]): Spot[] {
+  const known = SHAPES[pcs.slice(1).map((pc) => (pc - pcs[0] + 12) % 12).join()];
+  if (!known) return easiest(pcs);
+  const open = (known.open ?? []).map(read).filter((shape) => midiAt(shape[0]) % 12 === pcs[0]);
+  const slid = known.slide.map(read).map((shape) => {
+    const up = (pcs[0] - midiAt(shape[0]) + 120) % 12;
+    return shape.map((s) => ({ ...s, fret: s.fret + up }));
+  });
+  return [...open, ...slid].reduce((a, b) => (highest(b) < highest(a) ? b : a));
+}
+
+/** Tries every shape within four frets that four fingers can hold. */
+function easiest(pcs: number[]): Spot[] {
   let best: Spot[] = [];
-  let bestScore = -Infinity;
-  for (let low = 1; low <= 9; low++) {
-    for (const bass of HOME_STRINGS) {
-      const shape: Spot[] = [];
-      for (let string = bass; string < 6; string++) {
-        const frets = low <= 2 ? [0, 1, 2, 3, 4] : [0, 1, 2, 3];
-        const fret = frets
-          .map((f) => (low <= 2 ? f : low + f))
-          .find((f) => (string === bass ? (TUNING[string] + f) % 12 === pcs[0] : pcs.includes((TUNING[string] + f) % 12)));
-        if (fret === undefined) break;
-        shape.push({ string, fret });
-      }
-      const heard = new Set(shape.map((s) => midiAt(s) % 12));
-      if (shape.length < 3 || !pcs.every((pc) => heard.has(pc))) continue;
-      const score = shape.length - low * 0.6;
-      if (score > bestScore) [best, bestScore] = [shape, score];
+  let bestCost = Infinity;
+  const weigh = (shape: Spot[]) => {
+    const heard = new Set(shape.map((s) => midiAt(s) % 12));
+    if (!pcs.every((pc) => heard.has(pc))) return;
+    const held = shape.filter((s) => s.fret);
+    const low = Math.min(...held.map((s) => s.fret));
+    // One finger can lie across the lowest fret if no open string has to ring under it.
+    const barre = held.length === shape.length;
+    const fingers = barre ? 1 + held.filter((s) => s.fret > low).length : held.length;
+    if (fingers > 4) return;
+    const cost = (held.length ? highest(held) : 0) + fingers * 0.5 - shape.length;
+    if (cost < bestCost) [best, bestCost] = [shape, cost];
+  };
+  const grow = (shape: Spot[]) => {
+    if (shape.length >= 3) weigh(shape);
+    const string = shape[shape.length - 1].string + 1;
+    if (string > 5) return;
+    for (let fret = 0; fret <= 12; fret++) {
+      const next = [...shape, { string, fret }];
+      const held = next.filter((s) => s.fret).map((s) => s.fret);
+      if (pcs.includes(midiAt(next[next.length - 1]) % 12) && (!held.length || Math.max(...held) - Math.min(...held) <= 3)) grow(next);
     }
-  }
+  };
+  for (const string of HOME_STRINGS) grow([{ string, fret: (pcs[0] - TUNING[string] + 120) % 12 }]);
   return best;
 }

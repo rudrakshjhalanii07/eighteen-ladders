@@ -14,9 +14,9 @@ export class Transport {
 
   get seconds() { return 60 / this.bpm; }
 
-  start() {
-    this.origin = clock() + 0.08;
-    this.next = 0;
+  start(beat = 0) {
+    this.origin = clock() + 0.08 - beat * this.seconds;
+    this.next = beat;
     this.run();
   }
   private run() {

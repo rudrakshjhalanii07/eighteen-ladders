@@ -348,6 +348,7 @@ class AudioEngine {
     this.drone = { gain, oscs };
   }
 
+  setSound(sound: Sound) { this.sound = sound; }
   setVolume(v: number) {
     this.volume = v;
     if (this.ctx) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.02);

@@ -5,7 +5,7 @@ import type { Spot } from "./guitar";
 import { GuitarPage } from "./guitar-page";
 import { arc, type BallView } from "./juggle";
 import type { Point } from "./keys";
-import type { Look, Mark, Rect } from "./page";
+import type { ChordView, Look, Mark, Rect } from "./page";
 import { PianoPage } from "./piano-page";
 import type { StageColors } from "./theme";
 
@@ -45,7 +45,7 @@ export class Stage {
   private warm = false;
   private target = 0;
   private held: number | null = null;
-  private look: Look = { marks: Array<Mark>(12).fill("blank"), chord: [], home: new THREE.Color("#d29a35"), signature: new THREE.Color("#4f93c8"), plain: new THREE.Color("#74b894") };
+  private look: Look = { marks: Array<Mark>(12).fill("blank"), chord: null, home: new THREE.Color("#d29a35"), signature: new THREE.Color("#4f93c8"), plain: new THREE.Color("#74b894") };
 
   constructor(private canvas: HTMLCanvasElement) {
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true }));
@@ -100,7 +100,11 @@ export class Stage {
   }
   /** One mark for each of the twelve pitch classes, starting at C. */
   setMarks(marks: Mark[]) { this.look.marks = marks; }
-  setChord(pcs: number[]) { this.look.chord = pcs; }
+  setChord(chord: ChordView | null) {
+    this.look.chord = chord;
+    this.guitar.setShape(chord?.spots ?? []);
+    if (this.guitar.narrow) this.resize();
+  }
   setHome(midi: number) {
     if (this.piano.home === midi) return;
     this.piano.home = midi;

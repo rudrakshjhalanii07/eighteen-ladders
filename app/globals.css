@@ -190,6 +190,8 @@ kbd { font: inherit; font-size: 13px; font-weight: 500; opacity: .62; }
 .legend li::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 8px; border-radius: 50%; background: var(--plain); vertical-align: -1px; }
 .legend [data-kind="home"]::before { background: var(--home); }
 .legend [data-kind="signature"]::before { background: var(--signature); }
+.legend [data-kind="open"]::before { background: none; box-shadow: inset 0 0 0 2px var(--text); }
+.legend [data-kind="skip"]::before { content: "×"; width: auto; height: auto; margin-right: 6px; background: none; font-size: 18px; line-height: 0; vertical-align: -2px; }
 .legend b { font-weight: 620; }
 .legend em { margin-left: 3px; font-style: normal; word-spacing: .18em; }
 .legend span { margin-left: 3px; color: var(--soft); }
@@ -217,6 +219,20 @@ kbd { font: inherit; font-size: 13px; font-weight: 500; opacity: .62; }
 .spot[data-main] b { font-size: 13px; font-weight: 720; color: #0b0a08; }
 .spot:hover { background: rgb(255 255 255 / .1); }
 .spot:focus-visible { outline-offset: -2px; }
+.key { transition: opacity .15s; }
+/* Every key has its name. Those outside the scale stay in the background. */
+.key[data-outside]:not([data-touched]) b { font-weight: 520; opacity: .55; }
+.key[data-faded] { opacity: .5; }
+.key i { font-style: normal; font-size: 13px; font-weight: 560; }
+/* A chord: every place it is played carries its note. Open strings are rings, unused strings are crossed out. */
+.spot[data-tone], .spot:has(> i) { container-type: size; }
+.spot[data-tone] b { font-size: clamp(10px, 64cqh, 15px); }
+.spot[data-open] b { display: grid; place-items: center; width: min(27px, 100cqh); height: min(27px, 100cqh); border-radius: 50%; border: 2px solid var(--tone); background: var(--bg); color: var(--text); font-size: clamp(9px, 54cqh, 13px); }
+.spot[data-tone="home"] { --tone: var(--home); }
+.spot[data-tone="signature"] { --tone: var(--signature); }
+.spot[data-tone="plain"] { --tone: var(--plain); }
+.keys[data-small] .key i { display: none; }
+.spot i { font-style: normal; font-size: clamp(14px, 90cqh, 22px); font-weight: 500; color: var(--text); }
 .failed { position: absolute; bottom: 20%; left: var(--pad); max-width: 50ch; }
 
 /* Transport */
