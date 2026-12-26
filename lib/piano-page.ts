@@ -77,6 +77,7 @@ export class PianoPage implements Page {
     }
   }
 
+  fingered = new Set<number>();
   private stain = new THREE.Color();
 
   setTheme(c: StageColors) {
@@ -135,7 +136,7 @@ export class PianoPage implements Page {
       if (on) k.dotMat.color.lerp(color, ease);
       const stressed = chord && !chord.keys.length && chord.pcs.includes(k.midi % 12);
       // The page writes a finger number where a chord's dots would be.
-      const size = !on || tone >= 0 || chord?.solo ? 0.001 : stressed ? 1.75 : 1;
+      const size = !on || tone >= 0 || chord?.solo || this.fingered.has(k.midi) ? 0.001 : stressed ? 1.75 : 1;
       k.dot.visible = on || k.dot.scale.x > 0.05;
       k.dot.scale.setScalar(k.dot.scale.x + (size - k.dot.scale.x) * ease);
       const t = now - k.hit;

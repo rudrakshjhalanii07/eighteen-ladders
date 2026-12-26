@@ -4,7 +4,8 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { audio, clock, type Sound } from "@/lib/audio";
 import { FRETS, HOME_STRINGS, SPOTS, TUNING, guitarHome, midiAt, nearest, pathOf, shapeOf, spotIndex, type Spot } from "@/lib/guitar";
 import { DROPS, Juggle, type BallView } from "@/lib/juggle";
-import { HIGH, LOW, fingersOf, isBlack, touchPoint } from "@/lib/keys";
+import { chordFingers, neckFingers, scaleFingers, type Hand } from "@/lib/fingering";
+import { HIGH, LOW, isBlack, touchPoint } from "@/lib/keys";
 import { saveBest, useRecords } from "@/lib/records";
 import {
   FAMILIES, SCALES, chordsOf, homeMidi, intervalName, notesOf, plainName, roleName, roleShort, scaleById, spell, stepName, stepSizes, type Scale,
@@ -105,6 +106,9 @@ export default function Game() {
   const [homeString, setHomeString] = useState(HOME_STRINGS[1]);
   /** Whether the neck shows the whole scale, or only the fingering being learned. */
   const [allNotes, setAllNotes] = useState(false);
+  /** Whether finger numbers are shown, and for which hand on the keyboard. */
+  const [fingers, setFingers] = useState(true);
+  const [hand, setHand] = useState<Hand>("right");
   const [sounds, setSounds] = useState<Record<Instrument, Sound>>({ piano: "piano", guitar: "steel" });
   const [volume, setVolume] = useState(80);
   const [bpm, setBpm] = useState(76);
@@ -184,12 +188,21 @@ export default function Game() {
     return { pcs: colors, keys, spots: shapeOf(pcs), solo: focus !== null };
   }, [chords, chordIndex, focus, rolling, free, mode, harmony, cropped, root]);
   const shape = useMemo(() => new Map(view?.spots.map((s) => [spotIndex(s), s.finger])), [view]);
-  /** The right-hand finger for each key of the chord. */
-  const hand = useMemo(() => {
-    const keys = [...(view?.keys ?? [])].sort((a, b) => a - b);
-    const fingers = fingersOf(keys);
-    return new Map(keys.map((k, i) => [k, fingers[i]]));
-  }, [view]);
+  /** The finger for each key: of the chord if one is showing, otherwise of the scale. */
+  const keyFingers = useMemo(() => {
+    if (!fingers || free) return new Map<number, number>();
+    const chord = [...(view?.keys ?? [])].sort((a, b) => a - b);
+    const keys = chord.length ? chord : notesOf(scale, root).map((n) => n.midi);
+    const line = chord.length ? chordFingers(keys, hand) : scaleFingers(scale.id, keys, hand);
+    return new Map(keys.map((k, i) => [k, line[i]]));
+  }, [view, fingers, free, hand, scale, root]);
+  /** The same for places on the neck. Open strings need no finger. */
+  const spotFingers = useMemo(() => {
+    if (!fingers || free) return new Map<number, number>();
+    if (shape.size) return shape;
+    const line = neckFingers(path);
+    return new Map(path.map((s, i) => [spotIndex(s), line[i]]));
+  }, [shape, path, fingers, free]);
 
   const marks: Mark[] = useMemo(
     () =>
@@ -324,6 +337,9 @@ export default function Game() {
     if (ready) stage.current?.setChord(view);
   }, [view, ready]);
   useEffect(() => {
+    if (ready) stage.current?.setFingered([...keyFingers.keys()]);
+  }, [keyFingers, ready]);
+  useEffect(() => {
     if (ready) stage.current?.setTouched(touched?.spot ?? null);
   }, [touched, ready]);
   useEffect(() => {
@@ -425,6 +441,7 @@ export default function Game() {
     quiet();
     setTouched(null);
     setStruck(null);
+    setReached(null);
     setPinned(null);
     setHeld(false);
   }
@@ -754,11 +771,16 @@ export default function Game() {
     legend.push({ kind: "plain", name: "Other notes", notes: called("plain").length > 7 ? [] : called("plain"), about: "the rest of the scale" });
   }
 
+  const thumb = { kind: "finger", name: guitar ? "Index" : "Thumb", notes: [], about: "" };
+  if (fingers && !free && !studied) {
+    legend[legend.length - 1].about = "";
+    legend.push(thumb);
+  }
   if (studied) {
     const about: Record<string, string> = { Root: "names the chord", Third: "makes it major or minor", Fifth: "gives it body" };
     legend.length = 0;
     studied.tones.forEach((t, i) => legend.push({ kind: TONES[i], name: roleName(t.degree), notes: [t.name], about: guitar ? "" : about[roleName(t.degree)] ?? "" }));
-    legend.push({ kind: "finger", name: guitar ? "Index" : "Right thumb", notes: [], about: "" });
+    if (fingers) legend.push(thumb);
     if (guitar) legend.push({ kind: "open", name: "Open", notes: [], about: "ring it without pressing" }, { kind: "skip", name: "Skip", notes: [], about: "don't play this string" });
   }
 
@@ -822,8 +844,18 @@ export default function Game() {
           </div>
           <div className="tools">
           <Choice label="Instrument" className="pages" options={PAGES} value={instrument} onChange={turnTo} />
+          {!guitar && !live && !free && (
+            <div className="cells" role="group" aria-label="Finger numbers">
+              {(["left", "right"] as const).map((h) => (
+                <button key={h} type="button" aria-pressed={fingers && hand === h} title={fingers && hand === h ? "Hide finger numbers" : `Show ${h}-hand fingers`} onClick={() => { setFingers(!(fingers && hand === h)); setHand(h); }}>
+                  {h === "left" ? "Left hand" : "Right hand"}
+                </button>
+              ))}
+            </div>
+          )}
+          {guitar && studied && <div className="cells"><button type="button" aria-pressed={fingers} onClick={() => setFingers(!fingers)}>Fingers</button></div>}
           {guitar && !live && !studied && <Choice label="String that home is on" className="roots" options={ROOT_STRINGS} value={String(homeString)} onChange={(s) => changeString(Number(s))} />}
-          {guitar && !live && !studied && <div className="cells"><button type="button" aria-pressed={allNotes} onClick={() => setAllNotes(!allNotes)}>All notes</button></div>}
+          {guitar && !live && !studied && <div className="cells"><button type="button" aria-pressed={allNotes} onClick={() => setAllNotes(!allNotes)}>All notes</button>{!free && <button type="button" aria-pressed={fingers} onClick={() => setFingers(!fingers)}>Fingers</button>}</div>}
           {studied && held && (
             <div className="cells">
               <button type="button" onClick={() => stepLoop(-1)}>Previous</button>
@@ -902,7 +934,7 @@ export default function Game() {
                 style={r}
                 onPlay={(slide) => press(midi, slide ? 0.7 : 0.85, slide)}
               >
-                {part >= 0 && <em>{hand.get(midi)}</em>}
+                {keyFingers.has(midi) && <em data-kind={part < 0 ? note?.kind : undefined}>{keyFingers.get(midi)}</em>}
                 <b>{note?.name ?? plainName(midi)}</b>
                 {studied && part >= 0 && <i>{roleShort(studied.tones[part].degree)}</i>}
                 {!studied && slot >= 0 && playable.length <= 8 && <kbd>{LETTERS[slot].toUpperCase()}</kbd>}
@@ -935,13 +967,13 @@ export default function Game() {
                 data-open={(inShape && !spot.fret) || undefined}
                 // Tab walks through the fingering, not all ninety-six places on the neck.
                 tabIndex={(view?.solo ? inShape : onPath.has(i)) ? 0 : -1}
-                aria-label={`${note ? note.name.replace("♭", " flat").replace("♯", " sharp") : `${plainName(midi)}, outside the scale`}, ${place}${shape.get(i) ? `, finger ${shape.get(i)}` : ""}`}
+                aria-label={`${note ? note.name.replace("♭", " flat").replace("♯", " sharp") : `${plainName(midi)}, outside the scale`}, ${place}${spotFingers.get(i) ? `, finger ${spotFingers.get(i)}` : ""}`}
                 aria-pressed={mode === "build" ? picked.includes((midi - root + 12) % 12) : undefined}
                 style={r}
                 onPlay={(slide) => press(midi, slide ? 0.65 : 0.85, slide, spot)}
               >
                 {named && <b>{note?.name ?? plainName(midi)}</b>}
-                {!!shape.get(i) && <em>{shape.get(i)}</em>}
+                {!!spotFingers.get(i) && <em>{spotFingers.get(i)}</em>}
                 {skipped && !here && <i>×</i>}
               </Touch>
             );

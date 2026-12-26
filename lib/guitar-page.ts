@@ -405,8 +405,8 @@ export class GuitarPage implements Page {
     const left = narrow ? Math.max(VIEW.left + 14, fretX(Math.max(0, Math.min(...frets) - 1)) - 24) : VIEW.left;
     const right = narrow ? Math.max(left + 150, fretX(Math.max(...frets)) + 12) : VIEW.right;
     const room = Math.max(120, h - reserve);
-    // A chord on a phone is drawn larger, so its notes can be read.
-    const tall = (w * (narrow && this.shape.length ? 66 : 92)) / (right - left);
+    // On a phone the neck is drawn larger, so its notes and fingers can be read.
+    const tall = (w * (narrow ? 66 : 92)) / (right - left);
     const span = tall > room ? (w * room) / tall : w;
     // When height is the limit, the extra width shows more of the body.
     const middle = narrow ? (left + right) / 2 : left + ((right - left) * w) / span / 2;

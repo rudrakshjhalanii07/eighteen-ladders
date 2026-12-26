@@ -147,9 +147,9 @@ kbd { font: inherit; font-size: 13px; font-weight: 500; opacity: .62; }
 .say { position: relative; z-index: 4; pointer-events: none; }
 [data-instrument="guitar"] .tools .cells { background: var(--bg); border-radius: 10px; }
 /* The guitar has more controls. X still swaps when the button has no room. */
-@media (min-width: 861px) and (max-width: 1360px) { [data-instrument="guitar"] .swap { display: none; } }
+@media (min-width: 861px) and (max-width: 1560px) { [data-instrument="guitar"] .swap { display: none; } }
 [data-instrument="guitar"] .ruler button { box-shadow: 0 0 0 3px var(--bg); }
-[data-instrument="guitar"] .heard:not(:empty) { position: relative; z-index: 4; padding: 2px 10px; border-radius: 6px; background: var(--bg); }
+[data-instrument="guitar"] .heard:not(:empty) { padding: 2px 10px; border-radius: 6px; background: var(--bg); }
 .info[data-live] h1 { font-size: clamp(40px, 5vw, 72px); line-height: 1; }
 .tools { grid-area: 1 / 2; position: relative; z-index: 4; display: flex; align-self: start; justify-self: end; gap: 10px; }
 .side { align-items: center; }
@@ -185,6 +185,12 @@ kbd { font: inherit; font-size: 13px; font-weight: 500; opacity: .62; }
 .ruler [data-state="now"], .ruler [data-state="now"]:hover { background: var(--home); color: var(--on-home); }
 .ruler [data-state="now"] :is(span, i) { color: color-mix(in srgb, var(--home) 28%, #060606); }
 .ruler [data-state="now"]::before { background: color-mix(in srgb, var(--home) 60%, #fff); }
+/* A note that falls between two steps. */
+.ruler em { position: absolute; z-index: 1; bottom: calc(100% - 9px); translate: -50% 0; padding: 4px 9px; border-radius: 7px; background: var(--text); color: var(--bg); font-style: normal; font-size: 15px; font-weight: 680; line-height: 1.1; white-space: nowrap; pointer-events: none; }
+.ruler em small { font-size: 13px; font-weight: 520; }
+.ruler em::after { content: ""; position: absolute; top: 100%; left: 50%; width: 2px; height: 12px; translate: -50% 0; background: var(--text); }
+@container (max-width: 700px) { .ruler em { padding: 3px 6px; font-size: 13px; } .ruler em small { display: none; } }
+@media (min-width: 861px) and (max-width: 1120px) { .tools { gap: 6px; } .tools .cells > button { padding: 0 9px; } .swap { display: none; } }
 /* On the right, clear of the guitar's body. */
 .legend { grid-column: 1 / -1; justify-self: center; width: 100%; max-width: max(var(--span, 100%), 640px); position: relative; z-index: 4; display: flex; justify-content: flex-end; gap: 6px 26px; font-size: 14px; line-height: 1.3; white-space: nowrap; pointer-events: none; }
 .legend li::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 8px; border-radius: 50%; background: var(--plain); vertical-align: -1px; }
@@ -198,7 +204,7 @@ kbd { font: inherit; font-size: 13px; font-weight: 500; opacity: .62; }
 .legend span { margin-left: 3px; color: var(--soft); }
 [data-instrument="guitar"] .legend { max-width: none; }
 @media (max-width: 1420px) { .legend span { display: none; } }
-.heard { grid-area: 1 / 2; justify-self: end; align-self: end; min-height: 1.45em; line-height: 1.45; font-weight: 520; white-space: nowrap; }
+.heard { position: relative; z-index: 4; grid-area: 1 / 2; justify-self: end; align-self: end; min-height: 1.45em; line-height: 1.45; font-weight: 520; white-space: nowrap; }
 
 .stage { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; pointer-events: none; }
 /* Each instrument is a page. The stage moves them during a swipe. */
@@ -217,7 +223,7 @@ kbd { font: inherit; font-size: 13px; font-weight: 500; opacity: .62; }
 .keys[data-small] .key kbd { font-size: 12px; }
 .spot { position: absolute; display: grid; place-items: center; pointer-events: auto; touch-action: none; border-radius: 6px; color: color-mix(in srgb, var(--text) 88%, transparent); line-height: 1; }
 .spot b { font-size: 12px; font-weight: 600; font-stretch: 88%; letter-spacing: -.02em; }
-.spot[data-main] b { font-size: 13px; font-weight: 720; color: #0b0a08; }
+.spot[data-main] b { font-size: clamp(9px, 70cqh, 13px); font-weight: 720; color: #0b0a08; }
 .spot:hover { background: rgb(255 255 255 / .1); }
 .spot:focus-visible { outline-offset: -2px; }
 .key { transition: opacity .15s; }
@@ -230,13 +236,17 @@ kbd { font: inherit; font-size: 13px; font-weight: 500; opacity: .62; }
 /* Which finger plays a note of the chord. */
 .key em, .spot em { display: grid; place-items: center; border-radius: 4px; font-style: normal; font-weight: 700; line-height: 1; }
 .key em { width: 21px; height: 21px; margin-bottom: 6px; background: #1d1d1f; color: #f3eee3; font-size: 13px; }
-.key[data-black] em { background: #f3eee3; color: #1d1d1f; }
-.spot em { position: absolute; top: 50%; right: calc(50% + min(18px, 80cqh)); translate: 0 -50%; width: clamp(12px, 74cqh, 17px); height: clamp(12px, 74cqh, 17px); background: #f3eee3; color: #1d1d1f; font-size: clamp(9px, 54cqh, 12px); }
+/* On the scale a number takes the place, and the colour, of the note's dot. */
+.key em[data-kind="home"] { background: var(--home); color: #14110b; }
+.key em[data-kind="signature"] { background: var(--signature); color: #14110b; }
+.key em[data-kind="plain"] { background: var(--plain); color: #14110b; }
+.key[data-black] em:not([data-kind]) { background: #f3eee3; color: #1d1d1f; }
+.spot em { position: absolute; top: 50%; right: calc(50% + min(18px, 80cqh, 37cqw)); translate: 0 -50%; width: clamp(12px, min(74cqh, 44cqw), 17px); height: clamp(12px, 74cqh, 17px); background: #f3eee3; color: #1d1d1f; font-size: clamp(9px, 54cqh, 12px); }
 /* The last note touched. */
 .spot[data-touched]::after { content: ""; position: absolute; top: 50%; left: 50%; width: min(29px, 118cqh); height: min(29px, 118cqh); translate: -50% -50%; border: 2px solid var(--text); border-radius: 50%; pointer-events: none; }
 .key[data-touched] b { padding: 1px 6px; border-radius: 6px; background: #1d1d1f; color: #f3eee3; }
 .key[data-black][data-touched] b { background: #f3eee3; color: #1d1d1f; }
-.spot[data-tone], .spot[data-touched], .spot:has(> i) { container-type: size; }
+.spot[data-main], .spot:has(> :is(i, em)) { container-type: size; }
 /* A chord: every place it is played carries its note. Open strings are rings, unused strings are crossed out. */
 .spot[data-tone] b { font-size: clamp(10px, 64cqh, 15px); }
 .spot[data-open] b { display: grid; place-items: center; width: min(27px, 100cqh); height: min(27px, 100cqh); border-radius: 50%; border: 2px solid var(--tone); background: var(--bg); color: var(--text); font-size: clamp(9px, 54cqh, 13px); }
@@ -313,8 +323,8 @@ kbd { font: inherit; font-size: 13px; font-weight: 500; opacity: .62; }
   .ruler-box { grid-column: 1; }
   .legend { grid-column: 1; justify-content: flex-start; gap: 16px; font-size: 13px; }
   .legend em { display: none; }
-  .legend:has([data-kind="skip"]) { justify-content: space-between; gap: 6px; font-size: 12px; }
-  .legend:has([data-kind="skip"]) li::before { margin-right: 4px; }
+  .legend:has([data-kind="finger"]) { justify-content: space-between; gap: 6px; font-size: 12px; }
+  .legend:has([data-kind="finger"]) li::before { margin-right: 4px; }
   .ruler { --low: 34px; --climb: 14px; gap: 2px; margin-top: 0; }
   .ruler button { grid-template-columns: 1fr; justify-items: center; padding: 0 0 7px; }
   .ruler b { font-size: 14px; }

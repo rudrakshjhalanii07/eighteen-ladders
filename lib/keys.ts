@@ -14,14 +14,6 @@ const whites = MIDIS.filter((m) => !isBlack(m));
 export const keyX = (midi: number): number =>
   isBlack(midi) ? keyX(midi - 1) + 0.5 : whites.indexOf(midi) - (whites.length - 1) / 2;
 
-/** Right-hand fingers for a chord, lowest key first. 1 is the thumb. */
-export function fingersOf(midis: number[]): number[] {
-  if (midis.length !== 3) return [1, 5];
-  const above = midis[2] - midis[1];
-  // The middle note goes to the finger that leaves the easiest stretch to the top.
-  return [1, above >= 5 ? 2 : above <= 2 ? 4 : 3, 5];
-}
-
 /** Where a ball touches the key. */
 export const touchPoint = (midi: number): Point =>
   isBlack(midi) ? { x: keyX(midi), y: BLACK_RISE, z: 1.4 } : { x: keyX(midi), y: 0, z: 2.9 };

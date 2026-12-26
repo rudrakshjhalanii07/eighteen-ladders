@@ -107,6 +107,8 @@ export class Stage {
   }
   /** The last place the player touched on the neck, which stays marked. */
   setTouched(spot: Spot | null) { this.guitar.setTouched(spot); }
+  /** Keys where the page writes a finger number in place of the dot. */
+  setFingered(midis: number[]) { this.piano.fingered = new Set(midis); }
   setHome(midi: number) {
     if (this.piano.home === midi) return;
     this.piano.home = midi;
