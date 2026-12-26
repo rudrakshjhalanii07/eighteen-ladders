@@ -1,0 +1,77 @@
+// The entry for `lib/work.ts` in the portfolio, in the shape of its `Work` type.
+// Images: copy images/eighteen-ladders.webp to public/work/ and
+// images/drums-mobile.webp to public/work/eighteen-ladders-mobile.webp.
+// Also give the id a place in app/(experience)/archive/data.ts.
+  {
+    id: "eighteen-ladders",
+    title: "Eighteen Ladders",
+    category: "product",
+    kind: "Music app · Theory you can play",
+    description:
+      "A piano, a guitar and a drum kit in the browser. Every scale, chord progression and beat comes with a lesson on where it is from and how it is built.",
+    role: "Product, design, sound and full build",
+    // From package.json and the browser APIs used in lib/.
+    stack: ["Next.js 16", "React 19", "Three.js", "Web Audio", "Web MIDI", "TypeScript"],
+    status: "live",
+    year: "2026",
+    links: [{ label: "Play it", href: "https://eighteen-ladders.vercel.app/" }],
+    visual: {
+      kind: "shot",
+      shot: {
+        src: "/work/eighteen-ladders.webp",
+        alt: "Eighteen Ladders playing a funk beat: a red five-piece drum kit seen from the drummer’s stool, with the snare just hit, beside a grid of the hi-hat, snare and kick. Above are a wheel of the bar and 18 beats to choose from.",
+        width: 1280,
+        height: 800,
+        domain: "eighteen-ladders.vercel.app",
+      },
+      inset: {
+        src: "/work/eighteen-ladders-mobile.webp",
+        alt: "The same drum kit on a phone, above the grid of a rock beat.",
+        width: 780,
+        height: 1688,
+      },
+    },
+    caseStudy: {
+      question: "How do you teach music theory to someone who came to play?",
+      problem:
+        "Theory and playing usually live in different places. A book can tell you that Lydian is major with a raised fourth, but it can’t let you hear the one note that moved. An app that lights up the next key gets you through a song without saying why those keys.",
+      approach:
+        "Put both on one screen: change something, hear the difference, and find out why. The Raise the fourth button moves a single note and turns major into Lydian. The other lessons follow the same pattern.",
+      designed:
+        "Three colours mean the same thing on every instrument: home, signature and everything else. On the drums the kick is home, the snare answers and the cymbals count. Scales, progressions and beats share five chapters: origin, how it’s built, formula, variations and transitions.",
+      engineered:
+        "There are no recordings and no 3D model files. Guitar strings, drums and cymbals are calculated in the browser, and the instruments are modelled in code on one shared canvas. Note names, chords and fingerings come from rules, which is how 18 scales work in all 12 keys.",
+      decisions: [
+        {
+          title: "A beat has a formula too",
+          body: "A scale is a list of steps between notes; a beat is a list of gaps between hits. Seeing that let the drums use the same lessons as the piano and guitar.",
+        },
+        {
+          title: "Judge what the player heard",
+          body: "Sound leaves the speakers slightly after the app sends it, which would make every drummer look late. The app asks the browser for that delay and allows for it.",
+        },
+        {
+          title: "Hide every clue in the ear test",
+          body: "The first drum quiz gave its answers away through the kit, the tempo and a moving wheel. Now only the rhythm is left to go on.",
+        },
+      ],
+      figures: {
+        source: "Counted in the source, 26 December 2026",
+        items: [
+          { value: "18", label: "scales, each in 12 keys" },
+          { value: "15", label: "chord progressions" },
+          { value: "18", label: "drum beats" },
+          { value: "0", label: "audio recordings" },
+        ],
+      },
+      system: {
+        title: "The instruments",
+        parts: [
+          { name: "Piano", note: "With vibraphone and strings sounds, and fingerings for both hands.", status: "live" },
+          { name: "Guitar", note: "Steel, nylon and muted strings, with the fret and finger for each note.", status: "live" },
+          { name: "Drums", note: "Five kits, from jazz brushes to 808 and 909 pads, and four ways to use them: play, learn, build and ear.", status: "live" },
+          { name: "Flute, tabla, DJ console and gaming console", note: "Not started yet.", status: "planned" },
+        ],
+      },
+    },
+  },
