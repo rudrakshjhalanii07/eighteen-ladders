@@ -76,6 +76,12 @@ const SIMPLE = ["C", "D♭", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B
 /** A name for a note that has no place in the scale. */
 export const plainName = (midi: number) => SIMPLE[midi % 12];
 
+/** The octave a pitch is written in: 4 begins at middle C. It goes with the letter, so C♭ counts as a C although it sounds like a B. */
+export function octaveOf(midi: number, name: string) {
+  const bend = [...name.slice(1)].reduce((n, c) => n + ({ "♯": 1, "♭": -1, "𝄪": 2, "𝄫": -2 }[c] ?? 0), 0);
+  return Math.floor((midi - bend) / 12) - 1;
+}
+
 function spellFrom(rootName: string, degrees: string[]) {
   const letter = LETTERS.indexOf(rootName[0]);
   const rootPc = NATURAL[letter] + (rootName[1] === "#" ? 1 : rootName[1] === "b" ? -1 : 0);

@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Eighteen Ladders",
     short_name: "Ladders",
-    description: "Switch between 18 scales in 12 keys while the accompaniment follows.",
+    description: "Learn 18 scales on piano and guitar, and 18 beats on the drums.",
     start_url: "/",
     display: "standalone",
     background_color: "#161618",

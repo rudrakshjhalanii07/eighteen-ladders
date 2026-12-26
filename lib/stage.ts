@@ -2,16 +2,19 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { clock } from "./audio";
 import type { Spot } from "./guitar";
+import { DrumPage, studio } from "./drum-page";
+import type { Kit } from "./drum-sounds";
+import type { Lane } from "./drums";
 import { GuitarPage } from "./guitar-page";
 import { arc, type BallView } from "./juggle";
 import type { Point } from "./keys";
-import type { ChordView, Look, Mark, Rect } from "./page";
+import type { ChordView, Look, Mark, Page, Rect } from "./page";
 import { PianoPage } from "./piano-page";
 import type { StageColors } from "./theme";
 
-export type Instrument = "piano" | "guitar";
+export type Instrument = "piano" | "guitar" | "drums";
 /** In the order they sit side by side. */
-export const INSTRUMENTS: Instrument[] = ["piano", "guitar"];
+export const INSTRUMENTS: Instrument[] = ["piano", "guitar", "drums"];
 export type Layout = Record<Instrument, Rect[]>;
 
 /** Seconds to turn a whole page. */
@@ -29,6 +32,7 @@ export class Stage {
   private renderer: THREE.WebGLRenderer;
   private piano: PianoPage;
   private guitar: GuitarPage;
+  private drums: DrumPage;
   private balls: { mesh: THREE.Mesh; ring: THREE.Mesh; ringMat: THREE.MeshBasicMaterial; path: THREE.Line; spots: Float32Array }[] = [];
   /** The ball to play next wears the home colour. The rest are bare steel. */
   private steel = new THREE.MeshPhysicalMaterial({ color: "#dcdad4", metalness: 1, roughness: 0.16, envMapIntensity: 2.6 });
@@ -60,9 +64,13 @@ export class Stage {
 
     const pmrem = new THREE.PMREMGenerator(r);
     const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    const lights = studio();
+    const drumEnv = pmrem.fromScene(lights, 0.015).texture;
+    lights.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } });
     pmrem.dispose();
     this.piano = new PianoPage(env);
     this.guitar = new GuitarPage(env);
+    this.drums = new DrumPage(drumEnv);
     this.buildBalls();
     this.piano.scene.add(this.toys);
 
@@ -71,7 +79,7 @@ export class Stage {
     this.raf = requestAnimationFrame(this.loop);
   }
 
-  private get pages() { return INSTRUMENTS.map((i) => this[i]); }
+  private get pages(): Page[] { return INSTRUMENTS.map((i) => this[i]); }
 
   private buildBalls() {
     const sphere = new THREE.SphereGeometry(RADIUS, 40, 28);
@@ -129,6 +137,16 @@ export class Stage {
     this.reserve = px;
     this.resize();
   }
+  /** Moves a drum or cymbal as if it had been hit. */
+  strikeDrum(lane: Lane, vel: number, byPlayer: boolean) { this.drums.hit(lane, vel, byPlayer); }
+  /** Drums that the beat on show makes use of, which stay lit. */
+  setLanes(lanes: Lane[]) { this.drums.used = new Set(lanes); }
+  /** Which kit to show. Each has its own finish, and the electronic ones have pads. */
+  setKit(kit: Kit) { this.drums.setKit(kit); }
+  /** The step of the beat now sounding, or -1. */
+  setStep(step: number) { this.drums.setStep(step); }
+  /** The part of the page the kit has to itself. */
+  setKitFrame(frame: Rect) { this.drums.frame = frame; this.resize(); }
   strike(midi: number, spot?: Spot) { this.pages[this.target].strike(midi, spot); }
   /** Where a ball touches a place on the neck. */
   spotPoint(s: Spot): Point { return this.guitar.touchPoint(s); }
@@ -191,7 +209,7 @@ export class Stage {
     if (!w || !h) return;
     if (this.size.w !== w || this.size.h !== h) this.renderer.setSize(w, h, false);
     this.size = { w, h };
-    this.onLayout?.({ piano: this.piano.layout(w, h, this.reserve), guitar: this.guitar.layout(w, h, this.reserve) });
+    this.onLayout?.({ piano: this.piano.layout(w, h, this.reserve), guitar: this.guitar.layout(w, h, this.reserve), drums: this.drums.layout(w, h) });
     this.spacing = this.guitar.narrow ? 1 : 1.04 + this.guitar.overhang / w;
     this.moveTo(this.at);
     this.shade();
@@ -224,7 +242,7 @@ export class Stage {
       page.tick(now, ease, this.look);
       if (Math.abs(away) >= 1) return;
       const x = away * this.spacing * w;
-      page.camera.setViewOffset(w, h, -x, page.lift, w, h);
+      page.camera.setViewOffset(w, h, -x - (page.shift ?? 0), page.lift, w, h);
       this.renderer.clearDepth();
       // On a phone both instruments run off the edges, so each is cut at the edge of its page.
       this.renderer.setScissorTest(this.guitar.narrow);
@@ -266,6 +284,7 @@ export class Stage {
     this.observer.disconnect();
     this.piano.scene.environment?.dispose();
     this.guitar.dispose();
+    this.drums.dispose();
     for (const { scene } of this.pages) {
       scene.traverse((o) => {
         if (o instanceof THREE.Mesh || o instanceof THREE.Line) {

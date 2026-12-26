@@ -259,6 +259,10 @@ kbd { font: inherit; font-size: 13px; font-weight: 500; opacity: .62; }
 .key[data-black] em:not([data-kind]) { background: #f3eee3; color: #1d1d1f; }
 .spot em { position: absolute; top: 50%; right: calc(50% + min(18px, 80cqh, 37cqw)); translate: 0 -50%; width: clamp(12px, min(74cqh, 44cqw), 17px); height: clamp(12px, 74cqh, 17px); background: #f3eee3; color: #1d1d1f; font-size: clamp(9px, 54cqh, 12px); }
 /* The last note touched. */
+/* Kept inside the page at both ends of the neck, and clear of the finger that pressed. */
+.note-tag { --half: 66px; position: absolute; z-index: 6; left: clamp(var(--half) + 8px, var(--x), 100% - var(--half) - 8px); translate: -50% calc(-100% - 24px); width: calc(var(--half) * 2); display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 1px 12px; padding: 8px 12px; border-radius: 10px; background: var(--raise); box-shadow: 0 0 0 1px var(--cell-hover), 0 10px 26px rgb(0 0 0 / .45); font-size: 13px; line-height: 1.3; white-space: nowrap; pointer-events: none; animation: drop .14s ease-out; }
+.note-tag b { grid-row: 1 / 3; min-width: 24px; font-size: 21px; font-weight: 660; text-align: center; }
+.note-tag span:last-child { color: var(--soft); }
 .spot[data-touched]::after { content: ""; position: absolute; top: 50%; left: 50%; width: min(29px, 118cqh); height: min(29px, 118cqh); translate: -50% -50%; border: 2px solid var(--text); border-radius: 50%; pointer-events: none; }
 .key[data-touched] b { padding: 1px 6px; border-radius: 6px; background: #1d1d1f; color: #f3eee3; }
 .key[data-black][data-touched] b { background: #f3eee3; color: #1d1d1f; }
@@ -803,3 +807,215 @@ kbd { font: inherit; font-size: 13px; font-weight: 500; opacity: .62; }
 }
 @media (prefers-reduced-motion: reduce) { .theory[open], .theory::backdrop, .theory-page, .guide-say, .meaning { animation: none; } .tile, .board-sign, .making-notes button { transition: none; } .rung, .rung i { transition-duration: .01s; } }
 @media (max-width: 440px) { .top .explained { gap: 5px; } .sounds > button { padding: 0 6px; font-size: 14px; } .top .brand { font-size: 13px; } }
+
+/* The instrument in view, quietly under the name of the app. It opens into the others. */
+.masthead { position: relative; display: flex; align-items: center; gap: 4px 12px; }
+.switcher { position: relative; }
+.switcher-now { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 9px; margin-left: -4px; border-radius: 8px; color: var(--soft); font-weight: 540; white-space: nowrap; transition: background .15s, color .15s; }
+.switcher-now:hover, .switcher-now[aria-expanded="true"] { background: var(--cell); color: var(--text); }
+.switcher-now svg { width: 9px; transition: transform .2s; }
+.switcher-now[aria-expanded="true"] svg { transform: rotate(180deg); }
+.switcher-list { position: absolute; z-index: 12; top: calc(100% + 6px); left: -4px; display: grid; gap: 2px; min-width: 236px; padding: 6px; border-radius: 14px; background: var(--raise); box-shadow: 0 0 0 1px var(--cell-hover), 0 18px 44px rgb(0 0 0 / .5); animation: drop .16s ease-out; }
+@keyframes drop { from { opacity: 0; transform: translateY(-5px); } }
+.switcher-list button { display: flex; align-items: baseline; justify-content: space-between; gap: 18px; min-height: 42px; padding: 10px 13px; border-radius: 9px; text-align: left; white-space: nowrap; }
+.switcher-list button:hover { background: var(--cell); }
+.switcher-list b { font-weight: 600; }
+.switcher-list span { color: var(--soft); font-size: 14px; }
+.switcher-list [aria-checked="true"] b { color: var(--home); }
+
+/* Drums */
+.wheel { display: block; width: 186px; height: 186px; }
+.wheel path { fill: var(--cell); }
+.wheel path[data-on] { fill: color-mix(in srgb, var(--cell-hover) 88%, var(--text)); }
+.wheel path[data-kind="home"] { --c: var(--home); }
+.wheel path[data-kind="signature"] { --c: var(--signature); }
+.wheel path[data-kind="plain"] { --c: var(--plain); }
+.wheel path[data-hit] { fill: var(--c); }
+.wheel path[data-hit="g"] { fill: color-mix(in srgb, var(--c) 42%, var(--cell)); }
+.wheel path[data-now] { fill: color-mix(in srgb, var(--text) 34%, var(--cell)); }
+.wheel path[data-now][data-hit] { fill: color-mix(in srgb, var(--c) 48%, #fff); }
+.wheel-name { font-size: 34px; font-weight: 600; letter-spacing: -.02em; fill: var(--text); }
+.wheel-hint { font-size: 11.5px; font-weight: 520; fill: var(--soft); }
+.beat-name { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.beat-name svg { width: 12px; }
+.print i[data-kind="time"] { height: 3px; opacity: .5; }
+
+.keys.kit { display: flex; flex-direction: column; gap: 6px; padding: clamp(12px, 2.4vh, 26px) var(--pad) 14px; overflow: visible; transform: translate3d(200%, 0, 0); }
+.drum-info { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 32px; }
+.drum-info .say p { width: auto; max-width: 92ch; min-height: 2.9em; }
+.drum-info .tools { grid-area: auto; align-items: center; pointer-events: auto; }
+.drum-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.04fr) minmax(0, 1fr); gap: clamp(16px, 2.4vw, 40px); }
+.drum-side { min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 12px; }
+.drum-side > * { pointer-events: auto; }
+.grid-secret { max-width: 44ch; color: var(--soft); line-height: 1.5; }
+
+.beat-grid { --row: 42px; position: relative; display: grid; grid-template-columns: 104px repeat(var(--steps), minmax(0, 1fr)); grid-auto-rows: minmax(22px, var(--row)); gap: 3px; min-height: 0; }
+.beat-grid[data-edit] { --row: 27px; }
+.beat-grid[data-small] { --row: 30px; margin: 6px 0 14px; }
+.grid-corner, .grid-count { grid-row: 1; }
+.grid-count { align-self: end; padding-bottom: 3px; color: var(--soft); font-size: 13px; line-height: 1; text-align: center; }
+.grid-count[data-on] { color: var(--text); font-weight: 660; }
+.grid-lane { grid-column: 1; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 9px 0 10px; border-radius: 6px 3px 3px 6px; background: var(--cell); font-size: 14px; line-height: 1; white-space: nowrap; box-shadow: inset 3px 0 0 var(--c); }
+button.grid-lane:hover { background: var(--cell-hover); }
+.grid-lane b { font-weight: 560; }
+.grid-lane em { font-style: normal; font-size: 13px; color: var(--home); }
+.beat-grid [data-kind="home"], .grid-note [data-kind="home"], .pad[data-kind="home"], .parts [data-kind="home"] { --c: var(--home); }
+.beat-grid [data-kind="signature"], .grid-note [data-kind="signature"], .pad[data-kind="signature"], .parts [data-kind="signature"] { --c: var(--signature); }
+.beat-grid [data-kind="plain"], .grid-note [data-kind="plain"], .pad[data-kind="plain"], .parts [data-kind="plain"] { --c: var(--plain); }
+.grid-cell { position: relative; display: grid; place-items: center; border-radius: 3px; background: color-mix(in srgb, var(--cell) 62%, var(--bg)); }
+.grid-cell[data-on] { background: color-mix(in srgb, var(--cell) 97%, var(--text)); }
+button.grid-cell:hover { background: var(--cell-hover); }
+.grid-cell:focus-visible { z-index: 3; outline-offset: -1px; }
+.grid-cell i { width: 100%; height: 100%; border-radius: 3px; background: var(--c); transform: scale(0); transition: transform .14s; }
+.grid-cell[data-hit] i { transform: scale(.86, .72); }
+.grid-cell[data-hit="X"] i { transform: none; }
+.grid-cell[data-hit="g"] i { transform: scale(.42, .34); opacity: .8; }
+/* A roll is cut into as many pieces as it has hits. */
+.grid-cell[data-hit="d"] i { mask: linear-gradient(90deg, #000 42%, #0000 42% 58%, #000 58%); }
+.grid-cell[data-hit="t"] i { mask: linear-gradient(90deg, #000 25%, #0000 25% 37%, #000 37% 63%, #0000 63% 75%, #000 75%); }
+.grid-cell[data-yours] i { background: none; box-shadow: inset 0 0 0 2px var(--c); }
+.grid-cell[data-fresh] { box-shadow: 0 0 0 2px var(--text); z-index: 1; }
+.grid-cell[data-mark="good"] i { background: var(--text); }
+.grid-cell[data-mark="early"] i { background: linear-gradient(90deg, var(--text) 45%, var(--c) 45%); }
+.grid-cell[data-mark="late"] i { background: linear-gradient(270deg, var(--text) 45%, var(--c) 45%); }
+.grid-head { position: absolute; inset: 0; z-index: 2; margin: 0 -1px; border-radius: 4px; background: color-mix(in srgb, var(--text) 17%, transparent); box-shadow: inset 0 3px 0 var(--text); pointer-events: none; }
+.beat-grid { grid-template-rows: 20px; }
+.grid-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; color: var(--soft); font-size: 14px; line-height: 1.3; pointer-events: none; }
+.grid-note small { font-size: 14px; }
+.grid-note [data-kind] { color: var(--text); font-weight: 560; }
+.grid-note [data-kind] small { margin-left: 4px; color: var(--soft); font-weight: 400; }
+.grid-note [data-kind]::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 8px; border-radius: 3px; background: var(--c); vertical-align: -1px; }
+.grid-note :is([data-mark], [data-size])::before { content: ""; display: inline-block; width: 16px; height: 13px; margin-right: 8px; border-radius: 3px; vertical-align: -2px; background: var(--text); }
+.grid-note [data-mark="early"]::before { background: linear-gradient(90deg, var(--text) 45%, var(--signature) 45%); }
+.grid-note [data-mark="late"]::before { background: linear-gradient(270deg, var(--text) 45%, var(--signature) 45%); }
+.grid-note [data-size="x"]::before { scale: .85 .72; }
+.grid-note [data-size="g"]::before { scale: .42 .4; }
+.clean i { display: inline-block; width: 12px; height: 12px; margin-right: 5px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--soft); vertical-align: -1px; }
+.clean i[data-on] { background: var(--home); box-shadow: none; }
+
+.stages { display: flex; gap: 3px; }
+.stages li { flex: 1 1 0; min-width: 0; }
+.stages button { width: 100%; height: 100%; min-height: 40px; padding: 5px 10px; border-radius: 3px; background: var(--cell); color: var(--soft); font-size: 14px; line-height: 1.15; font-weight: 540; text-align: left; text-wrap: balance; transition: background .15s; }
+.stages li:first-child button { border-radius: 10px 3px 3px 10px; }
+.stages li:last-child button { border-radius: 3px 10px 10px 3px; }
+.stages button:hover { background: var(--cell-hover); }
+.stages [data-done] { background: var(--past); color: var(--past-text); }
+.stages [aria-current] { background: var(--home); color: var(--on-home); font-weight: 640; }
+
+.pad { position: absolute; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 50%; pointer-events: auto; touch-action: none; color: #17161a; font-size: 14px; line-height: 1.1; opacity: .5; transition: opacity .2s; }
+.pad[data-lit], .pad:hover { opacity: 1; }
+/* Bronze is darker than a drum head, so its words need more ink. */
+.pad:is([data-lane="crash"], [data-lane="ride"], [data-lane="hat"]) { opacity: .88; }
+.pad:is([data-lane="crash"], [data-lane="ride"], [data-lane="hat"]):is([data-lit], :hover) { opacity: 1; }
+.pad b { font-weight: 660; white-space: nowrap; }
+.pad kbd { min-width: 20px; padding: 2px 5px; border-radius: 5px; background: #17161a; color: #f3eee3; font-size: 12px; font-weight: 640; text-align: center; opacity: 1; }
+/* Clear of the bell and the wing nut. */
+.pad:is([data-lane="crash"], [data-lane="ride"], [data-lane="hat"]) { justify-content: flex-end; padding-bottom: 13px; }
+.pad[data-lane="hat"] { flex-direction: row; align-items: flex-end; justify-content: center; gap: 6px; padding-bottom: 14px; }
+/* In the part of the kick that the toms leave free, measured on the drum itself so that it holds at any size. */
+.pad[data-lane="kick"] { z-index: 1; display: grid; grid-template-rows: 1fr auto auto 62%; justify-items: center; align-items: center; }
+.pad[data-lane="kick"] b { grid-row: 2; }
+.pad[data-lane="kick"] kbd { grid-row: 3; }
+.pad:is([data-lane="rim"], [data-lane="open"], [data-lane="pedal"]) { z-index: 3; flex-direction: row; gap: 5px; border-radius: 8px; background: var(--cell); color: var(--text); font-size: 12px; box-shadow: 0 0 0 2px var(--bg); }
+.pad:is([data-lane="rim"], [data-lane="open"], [data-lane="pedal"]) b { font-size: 0; }
+.pad:is([data-lane="rim"], [data-lane="open"], [data-lane="pedal"]) b::after { font-size: 12.5px; }
+.pad[data-lane="rim"] b::after { content: "Rim"; }
+.pad[data-lane="open"] b::after { content: "Open"; }
+.pad[data-lane="pedal"] b::after { content: "Foot"; }
+.pad:is([data-lane="rim"], [data-lane="open"], [data-lane="pedal"]) kbd { min-width: 0; padding: 1px 4px; background: var(--bg); color: var(--text); font-size: 11px; }
+.pad:is([data-lane="rim"], [data-lane="open"], [data-lane="pedal"]):active { background: var(--c); color: #111; }
+
+.drum-bar .tempo-bar { flex: 0 1 262px; }
+.swing-bar { flex: none; }
+.swing-bar .fader { width: 116px; min-width: 0; }
+.drum-bar :is(.cells > button) { padding-inline: 11px; }
+.swing-none { min-width: 84px; color: var(--soft); text-align: center; }
+.parts > button { flex-direction: column; gap: 1px; min-width: 78px; line-height: 1.15; }
+.parts small { font-size: 12.5px; font-weight: 500; color: var(--soft); }
+.cells.parts > button[aria-pressed="true"] { background: var(--cell); color: var(--text); font-weight: 560; box-shadow: inset 0 -3px 0 var(--c); }
+.cells.parts > button[aria-pressed="false"] { background: var(--past); }
+.cells.parts > button[aria-pressed="false"] small { color: var(--home); }
+.cells > button:disabled { opacity: .38; }
+.cells > button:disabled:hover { background: var(--cell); }
+.btn .dot { width: 10px; height: 10px; border-radius: 50%; background: #e0533f; }
+.cells > .btn[data-recording] { background: #a5301f; color: #fff; }
+.btn[data-recording] .dot { background: #fff; }
+
+.beat-picture .wheel-box { flex: 1; min-height: 0; display: grid; place-items: center; }
+.beat-picture .wheel { width: 100%; height: 100%; max-width: 400px; max-height: 400px; }
+.beat-key [data-kind="plain"]::before { background: var(--plain); }
+.theory-ruler button[data-kind="plain"] { box-shadow: inset 0 3px 0 var(--plain); }
+.hands { display: grid; grid-template-columns: repeat(var(--steps), minmax(0, 1fr)); gap: 4px; }
+.hands span { display: grid; place-items: center; height: 58px; border-radius: 8px; background: var(--cell); font-size: 20px; font-weight: 640; transition: background .1s; }
+.hands [data-hand="R"] { margin-bottom: 18px; color: var(--signature); }
+.hands [data-hand="L"] { margin-top: 18px; margin-bottom: 0; color: var(--plain); }
+.hands [data-beat] { box-shadow: inset 0 3px 0 currentColor; }
+.hands [data-now] { background: var(--text); color: var(--bg); }
+
+@media (max-width: 1420px) { .masthead { gap: 4px; } .switcher-now { margin-left: 0; } }
+@media (max-width: 1400px) { .drum-bar .fill-bar { flex: 1 1 auto; } }
+@media (max-width: 860px) {
+  /* The ladder alone stands for the name, which leaves room for the instrument beside it. */
+  .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .masthead { gap: 6px; }
+  .matrix > .dial-box .wheel { width: 150px; height: 150px; }
+  /* Words, then the kit, then the grid, each the full width. */
+  .keys.kit { gap: 8px; padding: 12px var(--pad) 10px; }
+  .drum-info { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; }
+  .drum-info .say { display: contents; }
+  .drum-info .say p { grid-column: 1 / -1; grid-row: 2; min-height: 2.7em; -webkit-line-clamp: 2; }
+  .drum-info .tools { margin: 0; padding: 0; justify-self: end; overflow: visible; }
+  .drum-info .tools .btn:nth-child(2):has(kbd) { display: none; }
+  .drum-body { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); gap: 8px; }
+  /* The ground hides the feet of the stands behind the count. */
+  .drum-side { justify-content: flex-end; gap: 8px; max-height: 190px; background: var(--bg); }
+  .drum-side:has([data-edit]) { max-height: 142px; }
+  .drum-info h1 { font-size: 21px; }
+  .beat-grid, .beat-grid[data-small] { --row: 24px; grid-template-columns: 74px repeat(var(--steps), minmax(0, 1fr)); gap: 2px; }
+  .beat-grid { grid-template-rows: 16px; }
+  /* All eleven drums do not fit under the kit, so the grid scrolls on its own. */
+  .beat-grid[data-edit] { grid-auto-rows: 26px; overflow-y: auto; overscroll-behavior: contain; }
+  .grid-lane { padding: 0 4px 0 8px; font-size: 13px; }
+  .grid-lane :is(em, kbd) { display: none; }
+  .grid-count { font-size: 11px; }
+  .grid-note { gap: 2px 14px; font-size: 13px; }
+  .grid-note [data-kind] small, .grid-note span:not([data-kind], [data-mark], [data-size], .clean) { display: none; }
+  /* The title above already names the stage. */
+  .stages { counter-reset: stage; }
+  .stages li { counter-increment: stage; }
+  .stages button { min-height: 32px; padding: 0; font-size: 0; text-align: center; }
+  .stages button::before { content: counter(stage); font-size: 14px; }
+  .pad { font-size: 11px; }
+  .pad kbd { display: none; }
+  .pad[data-lane="tom1"] b, .pad[data-lane="tom2"] b, .pad[data-lane="tom3"] b { font-size: 0; }
+  .pad[data-lane^="tom"] b::after { font-size: 11px; }
+  .pad[data-lane="tom1"] b::after { content: "High"; }
+  .pad[data-lane="tom2"] b::after { content: "Mid"; }
+  .pad[data-lane="tom3"] b::after { content: "Floor"; }
+  .pad:is([data-lane="crash"], [data-lane="ride"], [data-lane="hat"]) { padding-bottom: 3px; }
+  .pad:is([data-lane="rim"], [data-lane="open"], [data-lane="pedal"]) b::after { font-size: 11px; }
+  /* Start and speed, then feel and parts, then fills. */
+  .drum-bar .go { flex: 1 1 96px; padding-inline: 10px; }
+  .drum-bar .tempo-bar { flex: 2 1 200px; }
+  .drum-bar .swing-bar { flex: 1 1 110px; gap: 5px; }
+  .drum-bar .swing-bar .fader { flex: 1; width: 0; min-width: 78px; }
+  .drum-bar .parts > button { min-width: 0; padding-inline: 9px; font-size: 14px; }
+  .drum-bar .fill-bar { flex: 1 1 100%; gap: 5px; }
+  .drum-bar .fill-bar .cells > button { padding-inline: 8px; font-size: 14px; }
+  .drum-bar .fill-bar .fills { flex: 1; }
+  .drum-bar .fill-bar .fills > button { flex: 1; }
+  .drum-bar kbd { display: none; }
+  .beat-picture .wheel { max-width: 170px; max-height: 170px; }
+  .hands span { height: 40px; font-size: 14px; border-radius: 5px; }
+  .hands { gap: 2px; }
+}
+
+/* Five kits need more room than three sounds. */
+.kit-pick { display: none; min-height: 40px; padding: 0 34px 0 14px; appearance: none; border-radius: 10px; background: var(--home) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23111' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 13px center / 10px; color: var(--on-home); font-weight: 640; cursor: pointer; }
+@media (min-width: 861px) and (max-width: 1640px) { .top:has(.kits) { gap: 18px; } .kits > button { padding: 0 10px; } .top:has(.kits) .modes > button { padding: 0 14px; } }
+@media (max-width: 1240px) { .top .kits { display: none; } .kit-pick { display: block; } }
+@media (max-width: 860px) { .kit-pick { min-height: 36px; } }
+/* Rubber is dark, so its words are light. The 909 has pale mesh on its drums and rubber on its cymbals. */
+.kit[data-kit="machine"] .pad:not([data-lane="rim"], [data-lane="open"], [data-lane="pedal"]), .kit[data-kit="nine"] .pad:is([data-lane="crash"], [data-lane="ride"], [data-lane="hat"]) { color: #f3eee3; }
+.kit[data-kit="machine"] .pad:not([data-lane="rim"], [data-lane="open"], [data-lane="pedal"]) kbd, .kit[data-kit="nine"] .pad:is([data-lane="crash"], [data-lane="ride"], [data-lane="hat"]) kbd { background: #f3eee3; color: #17161a; }
+.kit[data-kit="machine"] .pad:not([data-lit], :hover) { opacity: .7; }

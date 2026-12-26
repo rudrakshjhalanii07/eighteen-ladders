@@ -1,3 +1,6 @@
+import { MIX, ROOM, drumSound, takesOf, type Kit } from "./drum-sounds";
+import { LANES, type Lane } from "./drums";
+
 export type Sound = "piano" | "vibes" | "strings" | Pluck;
 export type Pluck = "steel" | "nylon" | "muted";
 
@@ -70,6 +73,8 @@ const freq = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
 
 class AudioEngine {
   private ctx?: AudioContext;
+  /** The two clocks when the audio was last known to run. */
+  private seen?: { real: number; audio: number };
   private out!: GainNode;
   private master!: GainNode;
   private noise!: AudioBuffer;
@@ -82,6 +87,14 @@ class AudioEngine {
   /** What each string is sounding, so a new note on it stops the old one. */
   private ringing = new Map<number, { gain: GainNode; at: number }[]>();
   sound: Sound = "piano";
+  private drums!: GainNode;
+  private hits = new Map<string, AudioBuffer>();
+  private drumRoom!: GainNode;
+  /** The take of each drum that was played last. */
+  private takes = new Map<string, number>();
+  /** Open hi-hats still sounding, which stop when the hi-hat closes. */
+  private hissing: { gain: GainNode; at: number }[] = [];
+  kit: Kit = "studio";
 
   /** Builds the audio graph ahead of time: opening the device can take a second. */
   prepare() {
@@ -90,11 +103,29 @@ class AudioEngine {
 
   /** Must run inside a user gesture the first time. */
   wake() {
+    if (this.stalled()) this.abandon();
     if (!this.ctx) this.build();
-    if (this.ctx!.state !== "running") void this.ctx!.resume();
+    const ctx = this.ctx!;
+    if (ctx.state !== "running") void ctx.resume();
+    else if (!this.seen || clock() - this.seen.real > 1) this.seen = { real: clock(), audio: ctx.currentTime };
+  }
+  /** After sleep or a change of speakers a browser can call the audio running while its clock stands still. */
+  private stalled() {
+    return !!this.seen && this.ctx?.state === "running" && clock() - this.seen.real > 1 && this.ctx.currentTime === this.seen.audio;
+  }
+  /** Lets go of a dead connection, so that a new one can be opened. */
+  private abandon() {
+    void this.ctx?.close().catch(() => {});
+    this.ctx = this.seen = this.drone = undefined;
+    this.pending.clear();
+    this.ringing.clear();
+    this.hissing = [];
   }
 
   private build() {
+    // On an iPhone this counts as playing music, which the silent switch leaves alone.
+    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+    if (session) session.type = "playback";
     const ctx = (this.ctx = new AudioContext({ latencyHint: "interactive" }));
     this.master = ctx.createGain();
     this.master.gain.value = this.volume;
@@ -130,10 +161,46 @@ class AudioEngine {
     const wet = ctx.createGain();
     wet.gain.value = 0.22;
     this.out.connect(reverb).connect(wet).connect(this.master);
+    // Drums share one bus, squeezed a little together, as they would be on a mixing desk.
+    this.drums = ctx.createGain();
+    const glue = ctx.createDynamicsCompressor();
+    glue.threshold.value = -16;
+    glue.knee.value = 12;
+    glue.ratio.value = 2.5;
+    // Slow enough to let the stick through before it takes hold.
+    glue.attack.value = 0.018;
+    glue.release.value = 0.12;
+    const makeup = ctx.createGain();
+    makeup.gain.value = 0.8;
+    this.drums.connect(glue).connect(makeup).connect(this.master);
+    const live = ctx.createConvolver();
+    live.buffer = this.liveRoom();
+    this.drumRoom = ctx.createGain();
+    this.drumRoom.gain.value = ROOM[this.kit];
+    this.drums.connect(live).connect(this.drumRoom).connect(this.master);
 
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 0.05, ctx.sampleRate);
     const n = this.noise.getChannelData(0);
     for (let i = 0; i < n.length; i++) n[i] = Math.random() * 2 - 1;
+  }
+
+  /** A small wooden room: a few separate echoes off the walls, then a short tail that darkens as it fades. */
+  private liveRoom() {
+    const ctx = this.ctx!;
+    const { sampleRate: rate } = ctx;
+    const room = ctx.createBuffer(2, Math.ceil(rate * 0.75), rate);
+    for (let c = 0; c < 2; c++) {
+      const d = room.getChannelData(c);
+      let dull = 0;
+      for (let i = 0; i < d.length; i++) {
+        const s = i / rate;
+        // Less and less treble gets through as the sound goes round the room.
+        dull += (0.62 * Math.exp(-s * 5) + 0.06) * (Math.random() * 2 - 1 - dull);
+        d[i] = s < 0.009 ? 0 : dull * Math.exp(-s / 0.13) * Math.min(1, (s - 0.009) / 0.012) * Math.min(1, (0.75 - s) / 0.1);
+      }
+      for (const [ms, size] of [[7.1, 0.7], [11.3, -0.55], [16.9, 0.5], [23.7, -0.36], [31.1, 0.28]]) d[Math.round((rate * (ms + c * 1.7)) / 1000)] += size;
+    }
+    return room;
   }
 
   private at(t: number) {
@@ -238,6 +305,63 @@ class AudioEngine {
       done();
       if (string !== undefined) this.ringing.set(string, (this.ringing.get(string) ?? []).filter((v) => v !== entry));
     };
+  }
+
+  /** Works out the sounds of a kit before they are needed, one at a time so that nothing stutters. The first take of every drum comes before any second one. */
+  prepareKit(kit = this.kit) {
+    const jobs = [0, 1, 2].flatMap((take) => LANES.filter((lane) => take < takesOf(lane, kit)).map((lane) => [lane, take] as const));
+    jobs.forEach(([lane, take], i) => setTimeout(() => { if (this.ctx) this.drumBuffer(lane, kit, take); }, i * 30));
+  }
+  private drumBuffer(lane: Lane, kit: Kit, take: number) {
+    const id = `${kit}-${lane}-${take}`;
+    let buffer = this.hits.get(id);
+    if (!buffer) {
+      const data = drumSound(lane, kit, this.ctx!.sampleRate);
+      buffer = this.ctx!.createBuffer(1, data.length, this.ctx!.sampleRate);
+      buffer.copyToChannel(data, 0);
+      this.hits.set(id, buffer);
+    }
+    return buffer;
+  }
+  /** The next take of a drum that is ready. A hit must never wait for one to be worked out. */
+  private nextTake(lane: Lane, kit: Kit) {
+    const ready = Array.from({ length: takesOf(lane, kit) }, (_, i) => i).filter((i) => this.hits.has(`${kit}-${lane}-${i}`));
+    const id = `${kit}-${lane}`;
+    const take = ready.length ? ready[((this.takes.get(id) ?? -1) + 1) % ready.length] : 0;
+    this.takes.set(id, take);
+    return this.drumBuffer(lane, kit, take);
+  }
+  drum(lane: Lane, t = clock(), vel = 0.8, kit = this.kit) {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const buffer = this.nextTake(lane, kit);
+    const electric = kit === "machine" || kit === "nine";
+    this.drumRoom.gain.setTargetAtTime(ROOM[kit], ctx.currentTime, 0.02);
+    const at = this.at(t);
+    const { gain, done } = this.voice(t, this.drums);
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    // No two hits of a real stick are quite alike. A machine repeats itself exactly.
+    src.playbackRate.value = electric ? 1 : 1 + (Math.random() - 0.5) * 0.018;
+    const low = ctx.createBiquadFilter();
+    low.type = "lowpass";
+    low.frequency.value = 2600 + 16000 * vel ** 1.6;
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = MIX[lane].pan;
+    gain.gain.value = MIX[lane].level * vel ** 1.35;
+    src.connect(low).connect(pan).connect(gain);
+    src.start(at);
+    const entry = { gain, at };
+    if (lane === "hat" || lane === "pedal" || lane === "open") {
+      this.hissing.filter((v) => v.at <= at).forEach((v) => v.gain.gain.setTargetAtTime(0, at, 0.014));
+      if (lane === "open") this.hissing.push(entry);
+    }
+    src.onended = () => { done(); this.hissing = this.hissing.filter((v) => v !== entry); };
+  }
+  /** How long after its time a sound reaches the ear. Players follow what they hear, so timing is judged against this. */
+  get lag() {
+    const ctx = this.ctx;
+    return ctx ? Math.min(0.25, (ctx.outputLatency || 0) + (ctx.baseLatency || 0)) : 0;
   }
 
   private pad(f: number, at: number, hold: number, level: number, attack: number, cutoff: number, to: AudioNode) {

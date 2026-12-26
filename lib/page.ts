@@ -25,6 +25,8 @@ export interface Page {
   lamp: THREE.DirectionalLight;
   /** How far the picture is moved up, in pixels, after the camera is set. */
   lift: number;
+  /** How far it is moved to the right, when the instrument doesn't sit in the middle. */
+  shift?: number;
   /** Size of the juggling balls, and the angle of the surface they land on. */
   ball: { scale: number; tilt: number };
   layout(w: number, h: number, reserve: number): Rect[];

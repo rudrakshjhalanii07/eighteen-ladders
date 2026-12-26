@@ -10,10 +10,10 @@ const mona = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "Eighteen Ladders: a scale workstation",
+  title: "Eighteen Ladders: scales, chords and beats",
   applicationName: "Eighteen Ladders",
   description:
-    "Switch between 18 scales in 12 keys while the accompaniment follows. Play, juggle, build and recognise them by ear.",
+    "Learn 18 scales on piano and guitar, and 18 beats on the drums. Play them, build them, recognise them by ear, and see where each one comes from.",
 };
 
 export const viewport: Viewport = { themeColor: "#161618", viewportFit: "cover" };

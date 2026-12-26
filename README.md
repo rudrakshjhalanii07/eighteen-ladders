@@ -1,6 +1,11 @@
 # Eighteen Ladders
 
-A scale workstation for the browser. Switch between 18 scales in 12 keys while the accompaniment follows. Play them, juggle them, build them note by note, or recognise them by ear.
+A music workstation for the browser, with a piano, an acoustic guitar and a drum kit.
+
+- **Piano and guitar:** switch between 18 scales in 12 keys while the accompaniment follows. Play them, juggle them, build them note by note, or recognise them by ear.
+- **Drums:** 18 beats from rock to samba. Play along, learn one drum at a time, write your own on the grid, or recognise them by ear.
+
+Every scale, chord progression and beat has a lesson: where it comes from, how it is built, its formula, its variations and the ways out of it. The small menu beside the logo changes the instrument, and so does a swipe or `[` and `]`. All sound is made in the browser, without recordings.
 
 The logo is a ladder with rungs a whole step apart: 1, 2, 3, ♯4. The blue top rung is the raised fourth.
 
