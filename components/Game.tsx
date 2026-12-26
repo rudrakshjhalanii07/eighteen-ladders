@@ -3,7 +3,8 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { audio, clock, type Sound } from "@/lib/audio";
 import { FRETS, HOME_STRINGS, SPOTS, TUNING, guitarHome, midiAt, nearest, pathOf, shapeOf, spotIndex, type Spot } from "@/lib/guitar";
-import { DROPS, Juggle, type BallView } from "@/lib/juggle";
+import { BACKING_WORDS, MODE_WORDS, SOUND_WORDS, TEMPO_LINE, fold, playBacking, type Backing, type Mode } from "@/lib/controls";
+import { DROPS, Juggle, ballsAfter, waiting, type BallView } from "@/lib/juggle";
 import { chordFingers, neckFingers, scaleFingers, type Hand } from "@/lib/fingering";
 import { HIGH, LOW, isBlack, touchPoint } from "@/lib/keys";
 import { saveBest, useRecords } from "@/lib/records";
@@ -22,10 +23,8 @@ import Logo from "./Logo";
 import Progressions from "./Progressions";
 import Ruler from "./Ruler";
 import Splash from "./Splash";
+import Guide, { type GuidePage } from "./Guide";
 import Theory from "./Theory";
-
-type Mode = "play" | "juggle" | "build" | "ear";
-type Backing = "chords" | "arpeggio" | "drone" | "click";
 
 const MODES: { id: Mode; name: string }[] = [
   { id: "play", name: "Play" }, { id: "juggle", name: "Juggle" }, { id: "build", name: "Build" }, { id: "ear", name: "Ear" },
@@ -57,6 +56,7 @@ const FIRST_ROUNDS = ["major", "natural-minor", "major-pentatonic", "harmonic-mi
 /** Same order as the columns on screen, so the arrow keys follow the eye. */
 const ORDER = FAMILIES.flatMap((f) => SCALES.filter((s) => s.family === f.id));
 
+const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const shuffle = <T,>(list: T[]) => {
   const a = [...list];
   for (let i = a.length - 1; i > 0; i--) {
@@ -65,8 +65,6 @@ const shuffle = <T,>(list: T[]) => {
   }
   return a;
 };
-/** Moves a pitch class into the octave starting at `low`. */
-const fold = (pc: number, low: number) => low + ((((pc - low) % 12) + 12) % 12);
 
 /** Nothing to press here. The hairline gaps inside a group of controls count as controls. */
 const isEmpty = (target: EventTarget) => target instanceof Element && !target.closest("button, label, input, .cells, .dial, .ruler, .family");
@@ -133,8 +131,10 @@ export default function Game() {
   const [hint, setHint] = useState(false);
   const [quiz, setQuiz] = useState<Quiz | null>(null);
   const [rects, setRects] = useState<Layout>({ piano: [], guitar: [] });
-  /** Which theory dialog is open over the page. */
-  const [learning, setLearning] = useState<"scale" | "chords" | null>(null);
+  /** Which lesson, or page of the guide to the controls, is open over the page. */
+  const [learning, setLearning] = useState<"scale" | "chords" | GuidePage | null>(null);
+  /** What the control just used means. It stands in for the description for a moment. */
+  const [told, setTold] = useState<{ line: string } | null>(null);
   /** A progression taken from the theory dialog. It loops for as long as its scale stays. */
   const [borrowed, setBorrowed] = useState<{ scale: string; chords: number[] } | null>(null);
   const [failed, setFailed] = useState(false);
@@ -248,7 +248,9 @@ export default function Game() {
       setStruck(midi);
     }
     const g = game.current;
-    if (!g || run.phase === "ready") return [];
+    // Before a run and after it, a ball waits over the note that comes first.
+    const rest = mode === "juggle" && !live ? [waiting(firstLanding(), now, calm())] : [];
+    if (!g || run.phase === "ready") return rest;
     if (run.phase === "paused") return g.view(pausedAt.current);
     if (run.phase === "running" && !g.over) {
       const dropped = g.tick(now);
@@ -258,7 +260,7 @@ export default function Game() {
         else setRun((r) => ({ ...r, drops: g.drops }));
       }
     }
-    return g.view(now);
+    return [...g.view(now), ...rest];
   });
 
   const beat = useEffectEvent((b: number, t: number, seconds: number) => {
@@ -272,22 +274,11 @@ export default function Game() {
       if (inBar === 0) setChordAt(index);
     }, Math.max(0, (t - clock()) * 1000));
     const { pcs } = chords[loop[index]];
-    const voices = pcs.map((pc) => fold(pc, 52));
     // A new scale or key is voiced on the very next beat instead of waiting for the bar.
     const start = inBar === 0 || freshHarmony.current;
     freshHarmony.current = false;
-    if (backing === "click" || mode === "juggle") audio.click(t, inBar === 0);
-    if (backing === "click" || backing === "drone") return;
-    if (start) {
-      audio.bass(fold(pcs[0], 36), t, (4 - inBar) * seconds);
-      if (backing === "chords") audio.chord(voices, t, (4 - inBar) * seconds * 0.94);
-    }
-    if (backing === "arpeggio") {
-      const up = [...voices].sort((x, y) => x - y);
-      const line = [...up, up[0] + 12];
-      audio.pluck(line[(inBar * 2) % line.length], t);
-      audio.pluck(line[(inBar * 2 + 1) % line.length], t + seconds / 2);
-    }
+    if (mode === "juggle" && backing !== "click") audio.click(t, inBar === 0);
+    playBacking(backing, pcs, inBar, t, seconds, start);
   });
 
   useEffect(() => {
@@ -353,6 +344,12 @@ export default function Game() {
   useEffect(() => {
     audio.setDrone(rolling && backing === "drone" ? homeMidi(root) : null);
   }, [rolling, backing, root]);
+
+  useEffect(() => {
+    if (!told) return;
+    const timer = setTimeout(() => setTold(null), 8000);
+    return () => clearTimeout(timer);
+  }, [told]);
 
   // Playing ---------------------------------------------------------------
 
@@ -430,6 +427,7 @@ export default function Game() {
   /** Plays a chord and keeps it in view. Tapping it again plays it again. */
   function tapChord(i: number) {
     if (mode === "juggle") { playChord(chords[i].pcs); return; }
+    setTold(null);
     if (rolling) hold();
     // A chord from the loop is also where the loop carries on.
     const inLoop = loop.indexOf(i);
@@ -447,6 +445,7 @@ export default function Game() {
   /** Back to the scale. */
   function dismiss() {
     quiet();
+    setTold(null);
     setTouched(null);
     setStruck(null);
     setReached(null);
@@ -508,10 +507,14 @@ export default function Game() {
     const st = stage.current;
     return on === "guitar" && st ? pathOf(midis, string).map((spot) => st.spotPoint(spot)) : midis.map(touchPoint);
   }
+  /** Where the first ball of a run lands. */
+  function firstLanding() {
+    return guitar && stage.current ? stage.current.spotPoint(path[0]) : touchPoint(home);
+  }
   function startJuggle() {
     if (!transport.current) return;
     roll();
-    game.current = new Juggle(landings(scale, root), transport.current.beatAfter);
+    game.current = new Juggle(landings(scale, root), transport.current.beatAfter, waiting(firstLanding(), clock(), calm()).at);
     setRun({ ...NO_RUN, phase: "running", pattern: game.current.patternName });
   }
   function pause() {
@@ -559,8 +562,7 @@ export default function Game() {
 
   /** Turns to another instrument. The scale, the key and anything that is playing carry on. */
   function turnTo(next: Instrument) {
-    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    stage.current?.goTo(next, calm);
+    stage.current?.goTo(next, calm());
     if (next === instrument) return;
     quiet();
     setInstrument(next);
@@ -633,13 +635,15 @@ export default function Game() {
     if (live) stopRolling();
     endRun();
     setMode(next);
+    // The other modes open with instructions of their own.
+    if (next === "play") setTold(MODE_WORDS.play);
     if (next === "build") { resetBuild(); stopRolling(); }
     if (next === "ear") nextQuiz(null);
     else setQuiz(null);
   }
 
-  /** Opens a theory dialog. Anything playing waits. */
-  function learn(about: "scale" | "chords") {
+  /** Opens a lesson or the guide. Anything playing waits. */
+  function learn(about: NonNullable<typeof learning>) {
     if (run.phase === "running") pause();
     else if (rolling) hold();
     quiet();
@@ -658,6 +662,7 @@ export default function Game() {
   function changeBpm(v: number) {
     const next = Math.max(40, Math.min(160, v));
     setBpm(next);
+    setTold({ line: TEMPO_LINE });
     transport.current?.setBpm(next);
   }
 
@@ -759,8 +764,9 @@ export default function Game() {
   let title = full;
   let text = scale.about;
   if (mode === "juggle") {
-    if (run.phase === "ready") text = `Play each note as the ball touches its ${guitar ? "fret" : "key"}. One lands on every beat, more balls join as you go, and ${DROPS} drops end the run.`;
+    if (run.phase === "ready") text = `Press Start juggling, then play each ${guitar ? "fret" : "key"} as the ball lands on it. More balls join as you go, but only one lands at a time. ${DROPS} drops end the run.`;
     if (live) text = `${run.phase === "paused" ? "Paused" : run.pattern} in ${full}`;
+    if (run.phase === "running" && ballsAfter(run.catches) > 1) text += `. ${ballsAfter(run.catches)} balls, but they land one at a time: play the coloured one next.`;
     if (live) title = `${run.catches}`;
     if (run.phase === "over") {
       title = `${run.catches} ${run.catches === 1 ? "catch" : "catches"}`;
@@ -795,6 +801,9 @@ export default function Game() {
     }
   }
 
+  // The score and its pattern stay in view during a run.
+  if (told && !live) text = told.line;
+
   /** What the colours mean, naming the notes of the current scale. */
   const legend: { kind: string; name: string; notes: string[]; about: string }[] = [{ kind: "home", name: "Home", notes: [names.get(root)?.name ?? keyNames[root]], about: "where tunes come to rest" }];
   if (mode === "build" && free) legend.push({ kind: "plain", name: "Marked", notes: [], about: "the notes you have chosen" });
@@ -824,18 +833,26 @@ export default function Game() {
   const main =
     run.phase === "running" ? "Pause" : run.phase === "paused" ? "Resume" : mode === "juggle" ? (run.phase === "over" ? "Juggle again" : "Start juggling") : rolling ? (harmony ? "Pause" : "Stop") : held ? "Resume" : "Play along";
 
+  const guide = (page: GuidePage, about: string) => <button type="button" className="learn" aria-label={`What ${about}`} aria-haspopup="dialog" title={`What ${about}`} onClick={() => learn(page)}>i</button>;
+
   return (
     <>
     <main className="desk" data-theme={theme} data-mode={mode} data-secret={(mode === "build" && verdict !== "right") || undefined} onPointerDown={pressPage} onClick={tapPage}>
       <Splash ready={ready || failed} />
       <header className="top">
         <p className="brand"><Logo raised={mode === "play" && scaleId === "lydian"} />Eighteen Ladders</p>
-        <Choice label="Mode" className="modes" options={MODES} value={mode} onChange={go} />
+        <div className="explained mode-bar">
+          <Choice label="Mode" className="modes" options={MODES} value={mode} onChange={go} />
+          {guide("modes", "these modes are")}
+        </div>
         <div className="output">
           <div className="cells themes" role="group" aria-label="Colour theme">
             {THEMES.map((t) => <button key={t.id} type="button" data-swatch={t.id} aria-label={t.name} title={t.name} aria-pressed={theme === t.id} onClick={() => setTheme(t.id)}><i /></button>)}
           </div>
-          <Choice label="Sound" className="sounds" options={SOUNDS[instrument]} value={sounds[instrument]} onChange={(id) => { audio.setSound(id); setSounds((all) => ({ ...all, [instrument]: id })); audio.wake(); if (!rolling) audio.note(home, clock(), 0.8, guitar ? homeString : undefined); }} />
+          <div className="explained">
+            <Choice label="Sound" className="sounds" options={SOUNDS[instrument]} value={sounds[instrument]} onChange={(id) => { audio.setSound(id); setTold(SOUND_WORDS[id]); setSounds((all) => ({ ...all, [instrument]: id })); audio.wake(); if (!rolling) audio.note(home, clock(), 0.8, guitar ? homeString : undefined); }} />
+            {guide("sounds", "these sounds are")}
+          </div>
           <Fader label="Volume" text={`Volume ${volume}`} min={0} max={100} value={volume} onChange={(v) => { setVolume(v); audio.setVolume(v / 100); }} />
           <button type="button" className="btn midi" data-state={midiState} onClick={connectMidi}>
             {midiState === "on" ? "MIDI connected" : midiState === "none" ? "No MIDI found" : "Connect MIDI"}
@@ -1031,12 +1048,18 @@ export default function Game() {
           {main}
           <kbd>Space</kbd>
         </button>
-        <div className="cells tempo" role="group" aria-label="Tempo">
-          <button type="button" aria-label="Slower" onClick={() => changeBpm(bpm - 4)}>−</button>
-          <Fader label="Beats per minute" text={`${bpm} bpm`} min={40} max={160} value={bpm} onChange={changeBpm} />
-          <button type="button" aria-label="Faster" onClick={() => changeBpm(bpm + 4)}>+</button>
+        <div className="explained tempo-bar">
+          <div className="cells tempo" role="group" aria-label="Tempo">
+            <button type="button" aria-label="Slower" onClick={() => changeBpm(bpm - 4)}>−</button>
+            <Fader label="Beats per minute" text={`${bpm} bpm`} min={40} max={160} value={bpm} onChange={changeBpm} />
+            <button type="button" aria-label="Faster" onClick={() => changeBpm(bpm + 4)}>+</button>
+          </div>
+          {guide("tempo", "bpm means")}
         </div>
-        <Choice label="Accompaniment" className="backing" options={BACKINGS} value={backing} onChange={(id) => { audio.clearBed(); freshHarmony.current = true; setBacking(id); }} />
+        <div className="explained backing-bar">
+          <Choice label="Accompaniment" className="backing" options={BACKINGS} value={backing} onChange={(id) => { audio.clearBed(); freshHarmony.current = true; setBacking(id); setTold(BACKING_WORDS[id]); }} />
+          {guide("backing", "plays along")}
+        </div>
         {!free && (
           <div className="chord-bar">
           <div className="cells chords" role="group" aria-label="Chords in this scale">
@@ -1062,6 +1085,7 @@ export default function Game() {
     </main>
     {learning === "scale" && <Theory start={scaleId} root={root} neck={guitar ? homeString : undefined} onPlay={(id, pc) => { if (id !== scaleId || pc !== root) change(id, pc); else playScale(scale); }} onClose={() => setLearning(null)} />}
     {learning === "chords" && <Progressions scaleId={scaleId} loop={loop} guitar={guitar} root={root} onPlay={rehearse} onClose={() => setLearning(null)} />}
+    {learning && learning !== "scale" && learning !== "chords" && <Guide start={learning} scaleId={free ? "major" : scaleId} root={root} loop={free ? scaleById("major").chords : loop} sound={sounds[instrument]} onMode={go} onClose={() => setLearning(null)} />}
     </>
   );
 }

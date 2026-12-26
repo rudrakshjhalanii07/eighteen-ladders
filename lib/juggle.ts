@@ -4,11 +4,15 @@ export type BallView = {
   at: Point;
   scale: number;
   /** The flight still ahead of the ball, and how close it is to landing (0 to 1). */
-  flight?: { bar: number; from: Point; to: Point; peak: number; p: number; near: number };
+  flight?: { bar: number; from: Point; to: Point; peak: number; p: number; near: number; /** Lands before all the others, so it is the one to play. */ next: boolean };
 };
 
 type Ball = { state: "air" | "drop"; from: Point; bar: number; t0: number; t1: number; peak: number };
 
+/** Higher than this and a ball would leave the top of the stage. */
+const HIGHEST = 2.4;
+/** Seconds the first ball is in the air, enough to see where it is going. */
+const FIRST = 2.4;
 const EARLY = 0.2;
 const LATE = 0.2;
 export const DROPS = 3;
@@ -21,6 +25,15 @@ export const arc = (f: { from: Point; to: Point; peak: number }, p: number): Poi
   y: mix(f.from.y, f.to.y, p) + 4 * f.peak * p * (1 - p),
   z: mix(f.from.z, f.to.z, p),
 });
+
+/** How many balls are in the air after so many catches. */
+export const ballsAfter = (catches: number) => (catches < 8 ? 1 : catches < 24 ? 2 : catches < 60 ? 3 : 4);
+
+/** A ball that hangs over a note until the run begins. */
+export function waiting(to: Point, now: number, still: boolean): BallView {
+  const at = { x: to.x, y: to.y + 1 + (still ? 0 : Math.sin(now * 2.6) * 0.14), z: to.z };
+  return { at, scale: 1, flight: { bar: 0, from: at, to, peak: 0, p: 0, near: 0.75, next: true } };
+}
 
 /**
  * One landing per beat, however many balls are in the air, so the player always
@@ -38,9 +51,9 @@ export class Juggle {
   private previous = -1;
   private thrown = 0;
 
-  constructor(private keys: Point[], private beatAfter: (t: number) => number) {}
+  constructor(private keys: Point[], private beatAfter: (t: number) => number, private first: Point) {}
 
-  get ballCount() { return this.catches < 8 ? 1 : this.catches < 24 ? 2 : this.catches < 60 ? 3 : 4; }
+  get ballCount() { return ballsAfter(this.catches); }
   get patternIndex() { return this.catches < 14 ? 0 : this.catches < 30 ? 1 : this.catches < 46 ? 2 : 3; }
   get patternName() { return PATTERNS[this.patternIndex]; }
   get over() { return this.drops >= DROPS; }
@@ -78,7 +91,7 @@ export class Juggle {
     // Half a beat of slack absorbs rounding when the tempo has just changed.
     const t1 = Math.max(this.beatAfter(this.last + 0.05), this.beatAfter(now + minFlight));
     this.last = t1;
-    this.balls.push({ state: "air", from, bar: this.nextBar(), t0: now, t1, peak: 0.8 + 0.85 * (t1 - now) ** 1.1 });
+    this.balls.push({ state: "air", from, bar: this.nextBar(), t0: now, t1, peak: Math.min(HIGHEST, 0.8 + 0.85 * (t1 - now) ** 1.1) });
   }
 
   tick(now: number) {
@@ -94,7 +107,10 @@ export class Juggle {
     }
     this.balls = this.balls.filter((b) => (b.state === "air" ? !this.over : now - b.t0 < 0.9));
     while (!this.over && this.balls.filter((b) => b.state === "air").length < this.ballCount) {
-      this.send(now, { x: this.thrown++ % 2 ? 11 : -11, y: 3, z: 2 }, 1.6);
+      if (!this.thrown++) { this.send(now, this.first, FIRST); continue; }
+      // In from above the outer notes, which are in view on every screen.
+      const edge = this.keys[this.thrown % 2 ? this.keys.length - 1 : 0];
+      this.send(now, { x: edge.x, y: edge.y + 2, z: edge.z }, 1.6);
     }
     return dropped;
   }
@@ -127,6 +143,7 @@ export class Juggle {
   }
 
   view(now: number): BallView[] {
+    const soonest = Math.min(...this.balls.filter((b) => b.state === "air").map((b) => b.t1));
     return this.balls.map((b) => ({
       at: this.place(b, now),
       scale: b.state === "drop" ? Math.max(0, 1 - (now - b.t0) / 0.9) : 1,
@@ -135,7 +152,7 @@ export class Juggle {
           ? {
               bar: b.bar, from: b.from, to: this.keys[b.bar], peak: b.peak,
               p: Math.min(1, Math.max(0, (now - b.t0) / (b.t1 - b.t0))),
-              near: Math.max(0, 1 - Math.max(0, b.t1 - now) / 0.7),
+              near: Math.max(0, 1 - Math.max(0, b.t1 - now) / 0.7), next: b.t1 === soonest,
             }
           : undefined,
     }));

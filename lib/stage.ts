@@ -30,6 +30,9 @@ export class Stage {
   private piano: PianoPage;
   private guitar: GuitarPage;
   private balls: { mesh: THREE.Mesh; ring: THREE.Mesh; ringMat: THREE.MeshBasicMaterial; path: THREE.Line; spots: Float32Array }[] = [];
+  /** The ball to play next wears the home colour. The rest are bare steel. */
+  private steel = new THREE.MeshPhysicalMaterial({ color: "#dcdad4", metalness: 1, roughness: 0.16, envMapIntensity: 2.6 });
+  private lead = new THREE.MeshPhysicalMaterial({ metalness: 0.1, roughness: 0.28, envMapIntensity: 1.6 });
   private toys = new THREE.Group();
   private observer: ResizeObserver;
   private raf = 0;
@@ -71,11 +74,10 @@ export class Stage {
   private get pages() { return INSTRUMENTS.map((i) => this[i]); }
 
   private buildBalls() {
-    const steel = new THREE.MeshPhysicalMaterial({ color: "#dcdad4", metalness: 1, roughness: 0.16, envMapIntensity: 2.6 });
     const sphere = new THREE.SphereGeometry(RADIUS, 40, 28);
     const ringGeo = new THREE.RingGeometry(0.93, 1, 64);
     for (let i = 0; i < 7; i++) {
-      const mesh = new THREE.Mesh(sphere, steel);
+      const mesh = new THREE.Mesh(sphere, this.steel);
       mesh.castShadow = true;
       const ringMat = new THREE.MeshBasicMaterial({ color: this.look.home, transparent: true, depthTest: false, toneMapped: false });
       const ring = new THREE.Mesh(ringGeo, ringMat);
@@ -96,6 +98,7 @@ export class Stage {
     this.look.signature = new THREE.Color(c.signature);
     this.look.plain = new THREE.Color(c.plain);
     this.pages.forEach((p) => p.setTheme(c));
+    this.lead.color.copy(this.look.home);
     this.balls.forEach((b) => b.ringMat.color.copy(this.look.home));
   }
   /** One mark for each of the twelve pitch classes, starting at C. */
@@ -243,7 +246,9 @@ export class Stage {
       if (!v) return;
       b.mesh.position.set(v.at.x, v.at.y + radius, v.at.z);
       b.mesh.scale.setScalar(Math.max(0.001, v.scale * scale));
+      b.mesh.material = f?.next ? this.lead : this.steel;
       if (!f) return;
+      (b.path.material as THREE.LineBasicMaterial).opacity = f.next ? 0.6 : 0.14;
       for (let n = 0; n < TRAIL; n++) {
         const p = arc(f, f.p + ((1 - f.p) * n) / (TRAIL - 1));
         b.spots.set([p.x, p.y + radius * (1 - n / (TRAIL - 1)) + 0.02, p.z], n * 3);
@@ -252,7 +257,7 @@ export class Stage {
       b.ring.position.set(f.to.x, f.to.y + 0.03, f.to.z);
       b.ring.rotation.x = tilt - Math.PI / 2;
       b.ring.scale.setScalar((0.3 + (1 - f.near) * 0.9) * (scale + 1) / 2);
-      b.ringMat.opacity = f.near;
+      b.ringMat.opacity = f.next ? f.near : f.near * 0.3;
     });
   }
 
@@ -269,6 +274,8 @@ export class Stage {
         }
       });
     }
+    this.steel.dispose();
+    this.lead.dispose();
     this.renderer.dispose();
   }
 }
