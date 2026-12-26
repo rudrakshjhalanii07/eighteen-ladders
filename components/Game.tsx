@@ -19,8 +19,10 @@ import { Choice, Fader, Glyph } from "./controls";
 import ChordCard from "./ChordCard";
 import KeyDial, { FIFTHS } from "./KeyDial";
 import Logo from "./Logo";
+import Progressions from "./Progressions";
 import Ruler from "./Ruler";
 import Splash from "./Splash";
+import Theory from "./Theory";
 
 type Mode = "play" | "juggle" | "build" | "ear";
 type Backing = "chords" | "arpeggio" | "drone" | "click";
@@ -131,6 +133,10 @@ export default function Game() {
   const [hint, setHint] = useState(false);
   const [quiz, setQuiz] = useState<Quiz | null>(null);
   const [rects, setRects] = useState<Layout>({ piano: [], guitar: [] });
+  /** Which theory dialog is open over the page. */
+  const [learning, setLearning] = useState<"scale" | "chords" | null>(null);
+  /** A progression taken from the theory dialog. It loops for as long as its scale stays. */
+  const [borrowed, setBorrowed] = useState<{ scale: string; chords: number[] } | null>(null);
   const [failed, setFailed] = useState(false);
   const [midiState, setMidiState] = useState<"off" | "on" | "none">("off");
   const best = useRecords();
@@ -166,8 +172,10 @@ export default function Game() {
   const wide = rects.piano;
   const span = wide.length ? wide[wide.length - 1].left + wide[wide.length - 1].width - wide[0].left : undefined;
   const live = run.phase === "running" || run.phase === "paused";
+  /** The backing loop, one chord a bar, as positions in the scale. */
+  const loop = borrowed?.scale === scale.id ? borrowed.chords : scale.chords;
   /** The chord sounding now, as a position in the scale. */
-  const chordIndex = scale.chords[chordAt % scale.chords.length];
+  const chordIndex = loop[chordAt % loop.length];
   const harmony = backing === "chords" || backing === "arpeggio";
   /** The chord being studied: tapped, or where the loop was paused. */
   const focus = free ? null : pinned ?? (held ? chordIndex : null);
@@ -254,7 +262,7 @@ export default function Game() {
   });
 
   const beat = useEffectEvent((b: number, t: number, seconds: number) => {
-    const index = Math.floor(b / 4) % scale.chords.length;
+    const index = Math.floor(b / 4) % loop.length;
     const inBar = b % 4;
     // Beats are scheduled slightly early; the light waits for the sound.
     setTimeout(() => {
@@ -263,7 +271,7 @@ export default function Game() {
       setPulse(inBar);
       if (inBar === 0) setChordAt(index);
     }, Math.max(0, (t - clock()) * 1000));
-    const { pcs } = chords[scale.chords[index]];
+    const { pcs } = chords[loop[index]];
     const voices = pcs.map((pc) => fold(pc, 52));
     // A new scale or key is voiced on the very next beat instead of waiting for the bar.
     const start = inBar === 0 || freshHarmony.current;
@@ -424,7 +432,7 @@ export default function Game() {
     if (mode === "juggle") { playChord(chords[i].pcs); return; }
     if (rolling) hold();
     // A chord from the loop is also where the loop carries on.
-    const inLoop = scale.chords.indexOf(i);
+    const inLoop = loop.indexOf(i);
     if (inLoop >= 0 && i !== chordIndex) setChordAt(inLoop);
     setPinned(i);
     playChord(chords[i].pcs);
@@ -454,11 +462,11 @@ export default function Game() {
   }
   /** Moves the paused loop to the chord before or after. */
   function stepLoop(by: number) {
-    const count = scale.chords.length;
+    const count = loop.length;
     const next = ((chordAt % count) + by + count) % count;
     setChordAt(next);
     setPinned(null);
-    playChord(chords[scale.chords[next]].pcs);
+    playChord(chords[loop[next]].pcs);
   }
   /** One note of the chord being studied, where the chord plays it. */
   function playTone(pc: number) {
@@ -526,7 +534,7 @@ export default function Game() {
     else if (run.phase === "paused") resume();
     else if (mode === "juggle") startJuggle();
     else if (rolling) hold();
-    else roll(held ? chordAt % scale.chords.length : 0);
+    else roll(held ? chordAt % loop.length : 0);
   }
 
   // Switching -------------------------------------------------------------
@@ -534,7 +542,7 @@ export default function Game() {
   /** Applies a new scale and key without stopping anything that is playing. */
   function change(id: string, pc: number) {
     const next = scaleById(id);
-    if (id !== scaleId) setPreviousId(scaleId);
+    if (id !== scaleId) { setPreviousId(scaleId); setBorrowed(null); }
     setScaleId(id);
     setRoot(pc);
     setReached(null);
@@ -585,6 +593,10 @@ export default function Game() {
     }
     change(id, root);
   }
+  /** Moves to the next or previous scale on screen, going round at the ends. */
+  function stepScale(by: 1 | -1) {
+    pick(ORDER[(ORDER.findIndex((s) => s.id === scaleId) + by + ORDER.length) % ORDER.length].id);
+  }
   function pickRoot(pc: number) {
     if (hidden && quiz) {
       setRoot(pc);
@@ -626,6 +638,23 @@ export default function Game() {
     else setQuiz(null);
   }
 
+  /** Opens a theory dialog. Anything playing waits. */
+  function learn(about: "scale" | "chords") {
+    if (run.phase === "running") pause();
+    else if (rolling) hold();
+    quiet();
+    setLearning(about);
+  }
+  /** Loops a progression from the theory dialog, in the scale and key it was shown in. */
+  function rehearse(next: { scale: string; chords: number[] }, pc: number) {
+    if (mode !== "play") go("play");
+    change(next.scale, pc);
+    setBorrowed(next);
+    if (!harmony) setBacking("chords");
+    // The first beat sounds at once, so the new scale has to be in place before it.
+    setTimeout(() => roll(), 60);
+  }
+
   function changeBpm(v: number) {
     const next = Math.max(40, Math.min(160, v));
     setBpm(next);
@@ -635,12 +664,12 @@ export default function Game() {
   // Input -----------------------------------------------------------------
 
   const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (learning || e.metaKey || e.ctrlKey || e.altKey) return;
     const inField = e.target instanceof HTMLInputElement;
     const key = e.key.toLowerCase();
     const arrows: Record<string, () => void> = {
-      arrowright: () => pick(ORDER[(ORDER.findIndex((s) => s.id === scaleId) + 1) % ORDER.length].id),
-      arrowleft: () => pick(ORDER[(ORDER.findIndex((s) => s.id === scaleId) + ORDER.length - 1) % ORDER.length].id),
+      arrowright: () => stepScale(1),
+      arrowleft: () => stepScale(-1),
       arrowup: () => pickRoot(FIFTHS[(FIFTHS.indexOf(root) + 1) % 12]),
       arrowdown: () => pickRoot(FIFTHS[(FIFTHS.indexOf(root) + 11) % 12]),
     };
@@ -662,13 +691,18 @@ export default function Game() {
     } else if (key === "[") turnTo("piano");
     else if (key === "]") turnTo("guitar");
     else if (key === "x" && !hidden) pick(previousId);
+    else if (key === "i" && !free) learn("scale");
     else if (key === "enter" && !(e.target instanceof Element && e.target.closest("button, [role=button]"))) playScale(scale);
     else if (key === "escape") { dismiss(); if (live) { stopRolling(); endRun(); } else stopRolling(); }
   });
-  const onKeyUp = useEffectEvent((e: KeyboardEvent) => { if (e.key === " ") e.preventDefault(); });
+  const onKeyUp = useEffectEvent((e: KeyboardEvent) => { if (e.key === " " && !learning) e.preventDefault(); });
   const onHide = useEffectEvent(() => { if (document.hidden && rolling) { if (run.phase === "running") pause(); else hold(); } });
   const onMidi = useEffectEvent((data: Uint8Array | null) => {
-    if (data && (data[0] & 0xf0) === 0x90 && data[2] > 0) press(data[1], 0.35 + (data[2] / 127) * 0.65);
+    if (!data || (data[0] & 0xf0) !== 0x90 || !data[2]) return;
+    const vel = 0.35 + (data[2] / 127) * 0.65;
+    // Over the theory dialog a MIDI keyboard only sounds: the game behind it is waiting.
+    if (learning) audio.note(data[1], clock(), vel);
+    else press(data[1], vel);
   });
   const [midiAccess, setMidiAccess] = useState<MIDIAccess | null>(null);
 
@@ -791,6 +825,7 @@ export default function Game() {
     run.phase === "running" ? "Pause" : run.phase === "paused" ? "Resume" : mode === "juggle" ? (run.phase === "over" ? "Juggle again" : "Start juggling") : rolling ? (harmony ? "Pause" : "Stop") : held ? "Resume" : "Play along";
 
   return (
+    <>
     <main className="desk" data-theme={theme} data-mode={mode} data-secret={(mode === "build" && verdict !== "right") || undefined} onPointerDown={pressPage} onClick={tapPage}>
       <Splash ready={ready || failed} />
       <header className="top">
@@ -809,9 +844,15 @@ export default function Game() {
       </header>
 
       <section className="matrix" aria-label="Key and scale">
-        <KeyDial names={keyNames} root={root} inScale={free ? [] : notes.map((n) => n.midi % 12)} onPick={pickRoot} />
+        <div className="dial-box">
+          <KeyDial names={keyNames} root={root} inScale={free ? [] : notes.map((n) => n.midi % 12)} onPick={pickRoot} />
+          <button type="button" className="learn" aria-label={free ? "Theory" : `Theory of ${scale.name.toLowerCase()}`} aria-haspopup="dialog" title="Where this scale comes from and where it leads (I key)" disabled={free} onClick={() => learn("scale")}>i</button>
+        </div>
         <div className="scales">
-          <p className="hint" aria-hidden="true"><kbd>←</kbd><kbd>→</kbd></p>
+          <div className="step" role="group" aria-label="Step through scales">
+            <button type="button" aria-label="Previous scale" title="Previous scale (left arrow key)" disabled={hidden} onClick={() => stepScale(-1)}>←</button>
+            <button type="button" aria-label="Next scale" title="Next scale (right arrow key)" disabled={hidden} onClick={() => stepScale(1)}>→</button>
+          </div>
           {FAMILIES.map((f) => {
             const members = SCALES.filter((s) => s.family === f.id);
             return (
@@ -997,13 +1038,14 @@ export default function Game() {
         </div>
         <Choice label="Accompaniment" className="backing" options={BACKINGS} value={backing} onChange={(id) => { audio.clearBed(); freshHarmony.current = true; setBacking(id); }} />
         {!free && (
+          <div className="chord-bar">
           <div className="cells chords" role="group" aria-label="Chords in this scale">
             {chords.map((c, i) => (
               <button
                 key={i}
                 type="button"
-                data-loop={scale.chords.includes(i) || undefined}
-                title={scale.chords.includes(i) ? "In the backing loop" : undefined}
+                data-loop={loop.includes(i) || undefined}
+                title={loop.includes(i) ? "In the backing loop" : undefined}
                 aria-pressed={i === focus}
                 data-now={(rolling && i === chordIndex && harmony) || undefined}
                 onClick={() => tapChord(i)}
@@ -1013,8 +1055,13 @@ export default function Game() {
               </button>
             ))}
           </div>
+          <button type="button" className="learn" aria-label={`Theory of the chords in ${scale.name.toLowerCase()}`} aria-haspopup="dialog" title="What these chords are and how to put them in order" onClick={() => learn("chords")}>i</button>
+          </div>
         )}
       </footer>
     </main>
+    {learning === "scale" && <Theory start={scaleId} root={root} neck={guitar ? homeString : undefined} onPlay={(id, pc) => { if (id !== scaleId || pc !== root) change(id, pc); else playScale(scale); }} onClose={() => setLearning(null)} />}
+    {learning === "chords" && <Progressions scaleId={scaleId} loop={loop} guitar={guitar} root={root} onPlay={rehearse} onClose={() => setLearning(null)} />}
+    </>
   );
 }

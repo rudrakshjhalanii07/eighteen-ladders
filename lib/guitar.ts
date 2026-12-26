@@ -74,6 +74,15 @@ export function shapeOf(pcs: number[]): Held[] {
   return [...open, ...slid].reduce((a, b) => (highest(b) < highest(a) ? b : a));
 }
 
+const shapes = new Map<string, Held[]>();
+/** The same, remembered, for pages that show many chords at once. */
+export function shapeFor(pcs: number[]): Held[] {
+  const key = pcs.join();
+  const shape = shapes.get(key) ?? shapeOf(pcs);
+  shapes.set(key, shape);
+  return shape;
+}
+
 /** Gives each note a finger, reaching up the neck in order. With more notes than fingers, the index lies across the lowest fret. */
 function fingered(shape: Spot[]): Held[] {
   const held = shape.filter((s) => s.fret).sort((a, b) => a.fret - b.fret || a.string - b.string);

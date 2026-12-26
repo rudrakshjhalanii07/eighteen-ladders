@@ -93,6 +93,9 @@ function spellFrom(rootName: string, degrees: string[]) {
   return { names, cost };
 }
 
+/** Spells degrees above a root whose name is already settled, such as "E♭". */
+export const spellOn = (rootName: string, degrees: string[]) => spellFrom(rootName.replace("♭", "b").replace("♯", "#"), degrees).names;
+
 /** Spells each degree on its own letter, picking the root name with fewest accidentals. */
 export function spell(rootPc: number, degrees: string[]): string[] {
   const options = ROOTS[rootPc].filter((r): r is string => !!r).map((r) => spellFrom(r, degrees));
