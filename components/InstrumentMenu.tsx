@@ -7,6 +7,7 @@ const ITEMS: { id: Instrument; name: string; note: string }[] = [
   { id: "piano", name: "Piano", note: "18 scales" },
   { id: "guitar", name: "Guitar", note: "18 scales on the neck" },
   { id: "drums", name: "Drums", note: "18 beats" },
+  { id: "tabla", name: "Tabla", note: "18 taals" },
 ];
 
 /** The name of the instrument in view. It opens into the list of all of them. */

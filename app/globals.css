@@ -1019,3 +1019,123 @@ button.grid-cell:hover { background: var(--cell-hover); }
 .kit[data-kit="machine"] .pad:not([data-lane="rim"], [data-lane="open"], [data-lane="pedal"]), .kit[data-kit="nine"] .pad:is([data-lane="crash"], [data-lane="ride"], [data-lane="hat"]) { color: #f3eee3; }
 .kit[data-kit="machine"] .pad:not([data-lane="rim"], [data-lane="open"], [data-lane="pedal"]) kbd, .kit[data-kit="nine"] .pad:is([data-lane="crash"], [data-lane="ride"], [data-lane="hat"]) kbd { background: #f3eee3; color: #17161a; }
 .kit[data-kit="machine"] .pad:not([data-lit], :hover) { opacity: .7; }
+
+/* Tabla */
+.keys.tabla { transform: translate3d(300%, 0, 0); }
+.tabla .drum-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); }
+.wheel-clap { font-size: 13px; font-weight: 640; fill: var(--soft); }
+.wheel-clap[data-sign="X"] { font-size: 17px; fill: var(--text); }
+.beat-name small { color: inherit; font-size: 13px; font-weight: 500; opacity: .66; }
+.taal-print i[data-first] { margin-left: 2px; }
+
+/* One word for each count, a line between sections, and two marks below for the hands. */
+.taal-sheet { display: grid; gap: 8px; }
+.taal-sheet[data-small] { margin: 8px 0 16px; gap: 6px; }
+.taal-row { display: grid; grid-template-columns: repeat(var(--wide), minmax(0, 1fr)); gap: 3px; }
+.taal-cell { position: relative; display: grid; grid-template-rows: 17px 1fr 6px 6px; gap: 3px; height: clamp(84px, 12vh, 116px); min-width: 0; padding: 7px 7px 8px; border-radius: 4px; background: var(--cell); text-align: center; transition: background .12s, opacity .2s; }
+.taal-sheet[data-small] .taal-cell { height: 80px; }
+.taal-sheet[data-small] .taal-bols[data-parts="4"] { font-size: 13px; line-height: 1.05; }
+.taal-cell:first-child { border-radius: 10px 4px 4px 10px; }
+.taal-cell:last-child { border-radius: 4px 10px 10px 4px; }
+.taal-cell[data-first]:not(:first-child) { margin-left: 7px; }
+button.taal-cell:hover { background: var(--cell-hover); }
+.taal-cell:focus-visible { z-index: 2; outline-offset: -1px; }
+.taal-top { display: flex; align-items: center; justify-content: space-between; color: var(--soft); font-size: 12.5px; line-height: 1; }
+.taal-top small { font-size: inherit; }
+:is(.taal-top, .taal-key) em { font-style: normal; font-weight: 700; color: var(--text); }
+.taal-top em { font-size: 14px; }
+.taal-top em[data-sign="X"] { font-size: 19px; line-height: 14px; }
+.taal-bols { display: flex; flex-wrap: wrap; align-content: center; align-items: center; justify-content: center; min-width: 0; font-size: 18px; line-height: 1.12; }
+.taal-bols b { font-weight: 620; }
+.taal-bols[data-parts="2"] { font-size: 15.5px; }
+.taal-bols[data-parts="4"] { display: grid; grid-template-columns: auto auto; gap: 0 4px; font-size: 14px; }
+.taal-bols[data-parts="8"] { display: grid; grid-template-columns: repeat(4, auto); gap: 0 2px; font-size: 11px; }
+.taal-bols b[data-rest] { color: var(--soft); font-weight: 400; }
+.taal-hand { display: flex; gap: 2px; }
+.taal-hand i { flex: 1; min-width: 0; border-radius: 2px; }
+.taal-hand[data-kind="home"], .taal-key [data-kind="home"], .zone[data-kind="home"] { --c: var(--home); }
+.taal-hand[data-kind="signature"], .taal-key [data-kind="signature"], .zone[data-kind="signature"] { --c: var(--signature); }
+.taal-hand i[data-ring] { background: var(--c); }
+/* A closed stroke is over at once, so its mark is short. */
+.taal-hand i[data-ring="closed"] { background: linear-gradient(90deg, var(--c) 34%, #0000 34%); }
+.taal-hand[data-yours] i[data-ring] { background: none; box-shadow: inset 0 0 0 1.5px var(--c); }
+.taal-hand[data-off] { visibility: hidden; }
+.taal-hand i[data-mark="good"] { background: var(--text); }
+.taal-hand i[data-mark="early"] { background: linear-gradient(90deg, var(--text) 45%, var(--c) 45%); }
+.taal-hand i[data-mark="late"] { background: linear-gradient(270deg, var(--text) 45%, var(--c) 45%); }
+.taal-cell[data-away] { opacity: .34; }
+.taal-cell[data-tihai] { background: var(--past); }
+.taal-cell[data-fresh] { box-shadow: inset 0 0 0 2px var(--text); }
+.taal-cell[data-now] { background: var(--press); }
+.taal-cell[data-now] b:not([data-now]) { opacity: .6; }
+.taal-cell[data-now] :is(small, b[data-rest]) { color: var(--text); }
+.taal-key em { margin-right: 5px; }
+.palette { flex-wrap: wrap; }
+.palette > button { min-height: 38px; padding: 0 12px; border-radius: 6px; }
+
+/* Zones lie inside each other, as the parts of the skin do. Only the inner ones cover the outer. */
+.zone { position: absolute; z-index: 1; border-radius: 50%; pointer-events: auto; touch-action: none; }
+.zone[data-stroke="tin"] { z-index: 2; }
+.zone:is([data-stroke="tun"], [data-stroke="te"], [data-stroke="ka"]) { z-index: 3; }
+.zone[data-stroke="tun"] { border-radius: 50% 50% 0 0 / 100% 100% 0 0; }
+.zone[data-stroke="te"] { border-radius: 0 0 50% 50% / 0 0 100% 100%; }
+.zone > span { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: flex; align-items: center; gap: 5px; padding: 3px 4px 3px 8px; border-radius: 8px; background: color-mix(in srgb, var(--bg) 88%, transparent); color: var(--text); font-size: 13.5px; line-height: 1.2; white-space: nowrap; pointer-events: none; opacity: .55; transition: opacity .2s; }
+.zone:is([data-lit], :hover) > span { opacity: 1; }
+.zone kbd { min-width: 19px; padding: 1px 4px; border-radius: 5px; background: var(--c); color: #111; font-size: 12px; font-weight: 680; text-align: center; opacity: 1; }
+.zone b { font-weight: 640; }
+.zone[data-stroke="na"] > span { left: 94%; top: 74%; }
+.zone[data-stroke="tin"] > span { left: 50%; top: 8%; }
+.zone[data-stroke="ge"] > span { left: 34%; top: 77%; }
+
+.laya-bar .cells > button { min-width: 42px; }
+.tabla-bar .parts > button { min-width: 88px; }
+.tabla-bar .cells > button[data-now] { background: var(--past); color: var(--past-text); }
+@media (min-width: 861px) and (max-width: 1640px) { .tabla-bar .tempo-bar { flex-basis: 220px; } .tabla-bar .go { min-width: 0; } .tabla-bar .go .beats { display: none; } }
+@media (min-width: 861px) and (max-width: 1500px) { .tabla-bar { flex-wrap: wrap; gap: 6px 12px; padding-block: 8px; justify-content: flex-start; } }
+@media (min-width: 861px) and (max-height: 800px), (min-width: 861px) and (max-width: 1100px) { .zone > span { gap: 4px; padding: 2px 3px 2px 6px; font-size: 12px; } .zone kbd { min-width: 16px; padding: 0 3px; font-size: 11px; } }
+@media (max-width: 1100px) { .taal-bols { font-size: 15px; } .taal-bols[data-parts="2"] { font-size: 13px; } .taal-bols[data-parts="4"] { font-size: 11.5px; gap: 0 2px; } .taal-cell { padding-inline: 4px; } }
+@media (max-width: 860px) {
+  .tabla .drum-body { grid-template-columns: minmax(0, 1fr); }
+  .tabla .drum-side, .tabla .drum-side:has([data-edit]) { max-height: none; }
+  .taal-sheet, .taal-sheet[data-small] { gap: 4px; }
+  .taal-row { gap: 2px; }
+  .taal-cell, .taal-sheet[data-small] .taal-cell { height: 62px; grid-template-rows: 12px 1fr 4px 4px; gap: 2px; padding: 4px 2px 5px; }
+  .taal-cell[data-first]:not(:first-child) { margin-left: 4px; }
+  .taal-top { padding-inline: 2px; font-size: 11px; }
+  .taal-top em { font-size: 12px; }
+  .taal-top em[data-sign="X"] { font-size: 15px; line-height: 10px; }
+  .taal-bols { font-size: 14px; }
+  .taal-bols[data-parts="2"] { flex-direction: column; font-size: 12px; line-height: 1.05; }
+  .taal-bols[data-parts="4"] { font-size: 11px; line-height: 1.1; }
+  .taal-bols[data-parts="8"] { grid-template-columns: auto auto; font-size: 7px; line-height: 1; }
+  .taal-key span:not([data-kind]) { display: inline; }
+  .palette { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .palette > button { flex: none; }
+  .zone kbd { display: none; }
+  .zone > span { padding: 2px 7px; font-size: 12px; }
+  /* The small drum has room for the names that matter now, not for all of them. */
+  .zone:not([data-lit]) > span { opacity: 0; }
+  .tabla-bar .parts { flex: 1 1 150px; }
+  .tabla-bar .parts > button { flex: 1; }
+  .tabla-bar .explained { gap: 5px; }
+  /* The drums need the room more than the legend does. The guide explains the signs. */
+  .taal-key { display: none; }
+  .tabla .drum-info .say p { min-height: 0; -webkit-line-clamp: 2; }
+  .tabla .drum-info .tools .btn { padding-inline: 10px; }
+  .tabla .drum-info .say h1 { font-size: 21px; white-space: nowrap; }
+  .tabla .kit-space { min-height: 128px; }
+  /* Below the speed, one line that slides sideways holds the helpers and the tihai. */
+  .tabla-bar { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+  .tabla-bar > :nth-child(5) { overflow: visible; }
+  .tabla-bar .fill-bar { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .tabla-bar .fill-bar > * { flex: none; }
+  .tabla-bar .explained:not(.tempo-bar) > .learn { display: none; }
+}
+/* On a short phone the list of taals shrinks to one row that scrolls, so that the drums still fit. */
+@media (max-width: 860px) and (max-height: 760px) {
+  .matrix:has(.taal-wheel) .dial-box, .tabla .drum-info .say p { display: none; }
+  .matrix:has(.taal-wheel) { grid-template-columns: minmax(0, 1fr); padding-block: 8px; }
+  .matrix:has(.taal-wheel) .scales { max-height: 62px; overflow-y: auto; }
+  .tabla .kit-space { min-height: 84px; }
+  .taal-cell { height: 54px; }
+}

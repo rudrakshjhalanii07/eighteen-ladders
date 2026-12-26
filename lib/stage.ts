@@ -10,11 +10,13 @@ import { arc, type BallView } from "./juggle";
 import type { Point } from "./keys";
 import type { ChordView, Look, Mark, Page, Rect } from "./page";
 import { PianoPage } from "./piano-page";
+import type { Stroke } from "./tabla";
+import { TablaPage } from "./tabla-page";
 import type { StageColors } from "./theme";
 
-export type Instrument = "piano" | "guitar" | "drums";
+export type Instrument = "piano" | "guitar" | "drums" | "tabla";
 /** In the order they sit side by side. */
-export const INSTRUMENTS: Instrument[] = ["piano", "guitar", "drums"];
+export const INSTRUMENTS: Instrument[] = ["piano", "guitar", "drums", "tabla"];
 export type Layout = Record<Instrument, Rect[]>;
 
 /** Seconds to turn a whole page. */
@@ -33,6 +35,7 @@ export class Stage {
   private piano: PianoPage;
   private guitar: GuitarPage;
   private drums: DrumPage;
+  private tabla: TablaPage;
   private balls: { mesh: THREE.Mesh; ring: THREE.Mesh; ringMat: THREE.MeshBasicMaterial; path: THREE.Line; spots: Float32Array }[] = [];
   /** The ball to play next wears the home colour. The rest are bare steel. */
   private steel = new THREE.MeshPhysicalMaterial({ color: "#dcdad4", metalness: 1, roughness: 0.16, envMapIntensity: 2.6 });
@@ -71,6 +74,7 @@ export class Stage {
     this.piano = new PianoPage(env);
     this.guitar = new GuitarPage(env);
     this.drums = new DrumPage(drumEnv);
+    this.tabla = new TablaPage(drumEnv);
     this.buildBalls();
     this.piano.scene.add(this.toys);
 
@@ -147,6 +151,12 @@ export class Stage {
   setStep(step: number) { this.drums.setStep(step); }
   /** The part of the page the kit has to itself. */
   setKitFrame(frame: Rect) { this.drums.frame = frame; this.resize(); }
+  /** Lights the place on the tabla that was struck. */
+  strikeTabla(stroke: Stroke, vel: number, byPlayer: boolean) { this.tabla.hit(stroke, vel, byPlayer); }
+  /** A higher tuning needs a smaller drum. */
+  setTablaSize(size: number) { this.tabla.setSize(size); this.resize(); }
+  /** The part of the page the tabla has to itself. */
+  setTablaFrame(frame: Rect) { this.tabla.frame = frame; this.resize(); }
   strike(midi: number, spot?: Spot) { this.pages[this.target].strike(midi, spot); }
   /** Where a ball touches a place on the neck. */
   spotPoint(s: Spot): Point { return this.guitar.touchPoint(s); }
@@ -209,7 +219,7 @@ export class Stage {
     if (!w || !h) return;
     if (this.size.w !== w || this.size.h !== h) this.renderer.setSize(w, h, false);
     this.size = { w, h };
-    this.onLayout?.({ piano: this.piano.layout(w, h, this.reserve), guitar: this.guitar.layout(w, h, this.reserve), drums: this.drums.layout(w, h) });
+    this.onLayout?.({ piano: this.piano.layout(w, h, this.reserve), guitar: this.guitar.layout(w, h, this.reserve), drums: this.drums.layout(w, h), tabla: this.tabla.layout(w, h) });
     this.spacing = this.guitar.narrow ? 1 : 1.04 + this.guitar.overhang / w;
     this.moveTo(this.at);
     this.shade();
@@ -285,6 +295,7 @@ export class Stage {
     this.piano.scene.environment?.dispose();
     this.guitar.dispose();
     this.drums.dispose();
+    this.tabla.dispose();
     for (const { scene } of this.pages) {
       scene.traverse((o) => {
         if (o instanceof THREE.Mesh || o instanceof THREE.Line) {

@@ -38,7 +38,7 @@ function filter(x: Float32Array, rate: number, shape: Shape, f: number, q = 0.70
   return x;
 }
 
-class Canvas {
+export class Canvas {
   data: Float32Array<ArrayBuffer>;
   constructor(private rate: number, seconds: number) { this.data = new Float32Array(Math.ceil(rate * seconds)); }
   /** A tone whose pitch falls from `from` to `to`, as a drum head does when it is struck hard. */

@@ -34,10 +34,10 @@ const CHIPS: Partial<Record<Lane, { at: THREE.Vector3 }>> = {
 };
 
 /** The same marks on every visit. */
-function dice(seed: number) {
+export function dice(seed: number) {
   return () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 }
-function painted(size: number, paint: (c: CanvasRenderingContext2D, s: number) => void) {
+export function painted(size: number, paint: (c: CanvasRenderingContext2D, s: number) => void) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
   paint(canvas.getContext("2d")!, size);
@@ -299,7 +299,7 @@ const EIGHT = ["#c93a2b", "#e07a2c", "#e4b93a", "#e9e2d0"];
 const RIMS: Partial<Record<Lane, number>> = { kick: 0, snare: 1, tom1: 2, tom2: 2, tom3: 2, crash: 3, ride: 3, hat: 3 };
 
 /** The rug that keeps a kit from walking across the stage. Pale, like the wood, to take the colour of the theme. */
-const woven = () => painted(1024, (c, s) => {
+export const woven = () => painted(1024, (c, s) => {
   const r = dice(47);
   c.fillStyle = "#4a4644";
   c.fillRect(0, 0, s, s);
@@ -353,13 +353,13 @@ export function studio() {
 }
 
 /** Lays a texture flat over a round shape, seen from above. */
-function flatMap(geo: THREE.BufferGeometry, r: number, w = 2 * r, d = 2 * r) {
+export function flatMap(geo: THREE.BufferGeometry, r: number, w = 2 * r, d = 2 * r) {
   const { position, uv } = geo.attributes;
   for (let i = 0; i < position.count; i++) uv.setXY(i, position.getX(i) / w + 0.5, 0.5 - position.getZ(i) / d);
   return geo;
 }
 /** A straight tube between two points. */
-function tube(a: THREE.Vector3, b: THREE.Vector3, r: number) {
+export function tube(a: THREE.Vector3, b: THREE.Vector3, r: number) {
   const way = b.clone().sub(a);
   const geo = new THREE.CylinderGeometry(r, r, way.length(), 14);
   geo.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), way.clone().normalize()));

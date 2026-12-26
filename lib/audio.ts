@@ -1,5 +1,7 @@
 import { MIX, ROOM, drumSound, takesOf, type Kit } from "./drum-sounds";
 import { LANES, type Lane } from "./drums";
+import { STROKE, STROKES, type Hand, type Stroke } from "./tabla";
+import { TABLA_MIX, TABLA_TAKES, tablaSound, type Tuning } from "./tabla-sounds";
 
 export type Sound = "piano" | "vibes" | "strings" | Pluck;
 export type Pluck = "steel" | "nylon" | "muted";
@@ -95,6 +97,9 @@ class AudioEngine {
   /** Open hi-hats still sounding, which stop when the hi-hat closes. */
   private hissing: { gain: GainNode; at: number }[] = [];
   kit: Kit = "studio";
+  tuning: Tuning = "middle";
+  /** What each of the two tabla heads is sounding. A hand that comes down again stops it. */
+  private heads: Record<Hand, { gain: GainNode; at: number }[]> = { right: [], left: [] };
 
   /** Builds the audio graph ahead of time: opening the device can take a second. */
   prepare() {
@@ -120,6 +125,7 @@ class AudioEngine {
     this.pending.clear();
     this.ringing.clear();
     this.hissing = [];
+    this.heads = { right: [], left: [] };
   }
 
   private build() {
@@ -357,6 +363,51 @@ class AudioEngine {
       if (lane === "open") this.hissing.push(entry);
     }
     src.onended = () => { done(); this.hissing = this.hissing.filter((v) => v !== entry); };
+  }
+  prepareTabla(tuning = this.tuning) {
+    const jobs = Array.from({ length: TABLA_TAKES }, (_, take) => STROKES.map((s) => [s, take] as const)).flat();
+    jobs.forEach(([s, take], i) => setTimeout(() => { if (this.ctx) this.tablaBuffer(s, tuning, take); }, i * 20));
+  }
+  private tablaBuffer(stroke: Stroke, tuning: Tuning, take: number) {
+    const id = `tabla-${tuning}-${stroke}-${take}`;
+    let buffer = this.hits.get(id);
+    if (!buffer) {
+      const data = tablaSound(stroke, tuning, this.ctx!.sampleRate);
+      buffer = this.ctx!.createBuffer(1, data.length, this.ctx!.sampleRate);
+      buffer.copyToChannel(data, 0);
+      this.hits.set(id, buffer);
+    }
+    return buffer;
+  }
+  /** One stroke on the tabla. The answer bends its pitch while it rings, by a share of an octave. */
+  tabla(stroke: Stroke, t = clock(), vel = 0.8, tuning = this.tuning): ((octaves: number) => void) | undefined {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const ready = Array.from({ length: TABLA_TAKES }, (_, i) => i).filter((i) => this.hits.has(`tabla-${tuning}-${stroke}-${i}`));
+    const buffer = this.tablaBuffer(stroke, tuning, ready.length ? ready[Math.floor(Math.random() * ready.length)] : 0);
+    this.drumRoom.gain.setTargetAtTime(0.3, ctx.currentTime, 0.02);
+    const at = this.at(t);
+    const { gain, done } = this.voice(t, this.drums);
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    const low = ctx.createBiquadFilter();
+    low.type = "lowpass";
+    low.frequency.value = 2200 + 14000 * vel ** 1.6;
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = TABLA_MIX[stroke].pan;
+    gain.gain.value = TABLA_MIX[stroke].level * vel ** 1.35;
+    src.connect(low).connect(pan).connect(gain);
+    src.start(at);
+    const { hand, ring } = STROKE[stroke];
+    this.heads[hand].filter((v) => v.at <= at).forEach((v) => v.gain.gain.setTargetAtTime(0, at, ring === "closed" ? 0.008 : 0.03));
+    const entry = { gain, at };
+    this.heads[hand].push(entry);
+    src.onended = () => { done(); this.heads[hand] = this.heads[hand].filter((v) => v !== entry); };
+    return (octaves) => src.playbackRate.setTargetAtTime(2 ** octaves, ctx.currentTime, 0.03);
+  }
+  /** A pair of hands: a few palms that don't quite meet at the same moment. */
+  clap(t: number, vel = 0.5) {
+    if (this.ctx) [0, 0.009, 0.021].forEach((late, i) => this.tap(this.at(t + late), 1250 + i * 260, vel * (0.6 + i * 0.3), this.bed));
   }
   /** How long after its time a sound reaches the ear. Players follow what they hear, so timing is judged against this. */
   get lag() {
