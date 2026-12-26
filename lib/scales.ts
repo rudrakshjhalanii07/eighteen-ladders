@@ -110,9 +110,8 @@ export type Note = { midi: number; degree: string; name: string; kind: "plain" |
 export const homeMidi = (pc: number) => (pc >= 5 ? 48 + pc : 60 + pc);
 
 /** One octave of the scale from home, including the octave note. */
-export function notesOf(scale: Scale, root: number): Note[] {
+export function notesOf(scale: Scale, root: number, home = homeMidi(root)): Note[] {
   const names = spell(root, scale.degrees);
-  const home = homeMidi(root);
   const notes: Note[] = scale.degrees.map((d, i) => ({
     midi: home + semitone(d),
     degree: d,

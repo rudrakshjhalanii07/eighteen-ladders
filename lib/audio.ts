@@ -1,4 +1,67 @@
-export type Sound = "piano" | "vibes" | "strings";
+export type Sound = "piano" | "vibes" | "strings" | Pluck;
+export type Pluck = "steel" | "nylon" | "muted";
+
+/**
+ * How each kind of string behaves. soft: how much treble is lost on every trip along the string.
+ * ring: seconds until the note is gone. pick: where it is plucked, as a share of its length.
+ */
+const PLUCKS: Record<Pluck, { soft: number; ring: number; pick: number; edge: number; level: number }> = {
+  steel: { soft: 0.16, ring: 7, pick: 0.17, edge: 0.75, level: 0.6 },
+  nylon: { soft: 0.42, ring: 4.2, pick: 0.27, edge: 0.3, level: 0.72 },
+  muted: { soft: 0.5, ring: 0.5, pick: 0.09, edge: 0.45, level: 0.8 },
+};
+const isPluck = (s: Sound): s is Pluck => s in PLUCKS;
+
+/** Karplus-Strong: a burst of energy travels round a delay line as long as the string, losing treble each time. */
+export function pluckedString(f: number, rate: number, tone: Pluck): Float32Array<ArrayBuffer> {
+  const { soft, ring, pick, edge } = PLUCKS[tone];
+  const seconds = Math.min(ring, 4.5);
+  const out = new Float32Array(Math.ceil(rate * seconds));
+  const period = rate / f;
+  // The treble loss delays the loop by `soft` samples. An all-pass filter supplies the fraction that is left.
+  let size = Math.floor(period - soft);
+  let rest = period - soft - size;
+  if (rest < 0.2) { size--; rest++; }
+  const tune = (1 - rest) / (1 + rest);
+  const keep = 10 ** (-3 / (f * ring));
+
+  const burst = new Float32Array(size);
+  let last = 0;
+  for (let i = 0; i < size; i++) {
+    // A string pulled into a corner and let go, roughened by the pick.
+    const x = i / size;
+    const corner = x < pick ? x / pick : (1 - x) / (1 - pick);
+    last += edge * ((Math.random() * 2 - 1) * 0.55 + (corner - 0.5) * 1.1 - last);
+    burst[i] = last;
+  }
+  const line = new Float32Array(size);
+  const offset = Math.max(1, Math.round(size * pick));
+  let mean = 0;
+  for (let i = 0; i < size; i++) mean += line[i] = burst[i] - 0.8 * burst[(i - offset + size) % size];
+  mean /= size;
+  for (let i = 0; i < size; i++) line[i] -= mean;
+
+  let before = 0;
+  let inLast = 0;
+  let outLast = 0;
+  let peak = 0;
+  for (let i = 0, at = 0; i < out.length; i++) {
+    const x = line[at];
+    out[i] = x;
+    peak = Math.max(peak, Math.abs(x));
+    const dull = keep * ((1 - soft) * x + soft * before);
+    before = x;
+    outLast = tune * (dull - outLast) + inLast;
+    inLast = dull;
+    line[at] = outLast;
+    at = (at + 1) % size;
+  }
+  const fade = rate * 0.3;
+  for (let i = 0; i < out.length; i++) {
+    out[i] *= Math.min(1, i / 40, (out.length - i) / fade) / (peak || 1);
+  }
+  return out;
+}
 
 /** All times are performance.now() seconds, mapped onto the audio clock when scheduled. */
 export const clock = () => performance.now() / 1000;
@@ -14,6 +77,10 @@ class AudioEngine {
   private drone?: { gain: GainNode; oscs: OscillatorNode[] };
   private bed!: GainNode;
   private volume = 0.8;
+  private wood!: AudioNode;
+  private plucks = new Map<string, AudioBuffer>();
+  /** What each string is sounding, so a new note on it stops the old one. */
+  private ringing = new Map<number, { gain: GainNode; at: number }[]>();
   sound: Sound = "piano";
 
   /** Builds the audio graph ahead of time: opening the device can take a second. */
@@ -40,6 +107,18 @@ class AudioEngine {
     this.out.connect(this.master);
     this.newBed();
 
+    // The guitar body: air and top-plate resonances, and little above the reach of the wood.
+    const stages = ([["highpass", 70, 0.7, 0], ["peaking", 104, 2.4, 5], ["peaking", 212, 2, 4], ["peaking", 430, 1.6, 2], ["highshelf", 5200, 0.7, -7]] as const).map(([type, f, q, gain]) => {
+      const b = ctx.createBiquadFilter();
+      b.type = type;
+      b.frequency.value = f;
+      b.Q.value = q;
+      b.gain.value = gain;
+      return b;
+    });
+    stages.reduce((a, b) => { a.connect(b); return b; }).connect(this.out);
+    this.wood = stages[0];
+
     const len = ctx.sampleRate * 2.4;
     const room = ctx.createBuffer(2, len, ctx.sampleRate);
     for (let c = 0; c < 2; c++) {
@@ -61,9 +140,9 @@ class AudioEngine {
     return this.ctx!.currentTime + Math.max(0, t - clock());
   }
 
-  private voice(t: number) {
+  private voice(t: number, to: AudioNode = this.out) {
     const gain = this.ctx!.createGain();
-    gain.connect(this.out);
+    gain.connect(to);
     const entry = { gain, at: t };
     this.pending.add(entry);
     return { gain, done: () => { this.pending.delete(entry); gain.disconnect(); } };
@@ -97,8 +176,13 @@ class AudioEngine {
     return osc;
   }
 
-  note(midi: number, t = clock(), vel = 0.8) {
+  /** `string` is the guitar string being played, when there is one. */
+  note(midi: number, t = clock(), vel = 0.8, string?: number) {
     if (!this.ctx) return;
+    if (isPluck(this.sound)) {
+      this.string(midi, t, vel, this.sound, string);
+      return;
+    }
     const at = this.at(t);
     const f = freq(midi);
     const { gain, done } = this.voice(t);
@@ -121,6 +205,39 @@ class AudioEngine {
     });
     this.partial(f * 1.0009, 0.13 * vel, 2.4, at, gain);
     this.tap(at, 900, 0.1 * vel, gain);
+  }
+
+  private string(midi: number, t: number, vel: number, tone: Pluck, string?: number) {
+    const ctx = this.ctx!;
+    const id = `${tone}${midi}`;
+    let buffer = this.plucks.get(id);
+    if (!buffer) {
+      const data = pluckedString(freq(midi), ctx.sampleRate, tone);
+      buffer = ctx.createBuffer(1, data.length, ctx.sampleRate);
+      buffer.copyToChannel(data, 0);
+      this.plucks.set(id, buffer);
+    }
+    const at = this.at(t);
+    const { gain, done } = this.voice(t, this.wood);
+    const src = ctx.createBufferSource();
+    const low = ctx.createBiquadFilter();
+    // A harder pluck is brighter as well as louder.
+    low.type = "lowpass";
+    low.frequency.value = 1400 + 7600 * vel * vel;
+    src.buffer = buffer;
+    gain.gain.value = PLUCKS[tone].level * vel;
+    src.connect(low).connect(gain);
+    src.start(at);
+    const entry = { gain, at };
+    if (string !== undefined) {
+      const same = this.ringing.get(string) ?? [];
+      same.filter((v) => v.at <= at).forEach((v) => v.gain.gain.setTargetAtTime(0, at, 0.012));
+      this.ringing.set(string, [...same, entry]);
+    }
+    src.onended = () => {
+      done();
+      if (string !== undefined) this.ringing.set(string, (this.ringing.get(string) ?? []).filter((v) => v !== entry));
+    };
   }
 
   private pad(f: number, at: number, hold: number, level: number, attack: number, cutoff: number, to: AudioNode) {
@@ -199,7 +316,7 @@ class AudioEngine {
   /** Cancels notes that have been scheduled but have not sounded yet. */
   cancel() {
     const now = clock();
-    this.pending.forEach((v) => { if (v.at > now) v.gain.gain.value = 0; });
+    this.pending.forEach((v) => { if (v.at > now) { v.gain.gain.cancelScheduledValues(0); v.gain.gain.value = 0; } });
   }
 
   setDrone(midi: number | null) {

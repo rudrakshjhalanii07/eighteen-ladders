@@ -2,9 +2,8 @@
 
 ## Future instruments
 
-Today the app is a keyboard with piano, vibraphone and strings sounds. Planned next:
+Today the app has a keyboard (piano, vibraphone and strings sounds) and an acoustic guitar (steel, nylon and muted strings). Swipe between them. Planned next:
 
-- Guitar
 - Drums
 - Flute
 - Tabla

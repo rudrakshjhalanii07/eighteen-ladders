@@ -10,7 +10,7 @@ const LADDERS = FAMILIES.flatMap((f) => SCALES.filter((s) => s.family === f.id))
   return { id: s.id, rungs: notes.map((n) => ({ at: n.midi - notes[0].midi, kind: n.kind })) };
 });
 
-/** Covers the page until the keyboard is ready and the ladders are up. Any key or click skips the wait. */
+/** Covers the page until the instruments are ready and the ladders are up. Any key or click skips the wait. */
 export default function Splash({ ready }: { ready: boolean }) {
   const ladders = useRef<HTMLDivElement>(null);
   const [built, setBuilt] = useState(false);
@@ -39,7 +39,7 @@ export default function Splash({ ready }: { ready: boolean }) {
     >
       <div className="splash-title">
         <p><Logo />Eighteen Ladders</p>
-        <span role="status">{built && !ready ? "Loading the keyboard" : ""}</span>
+        <span role="status">{built && !ready ? "Loading the instruments" : ""}</span>
       </div>
       <div className="ladders" ref={ladders} aria-hidden="true">
         {LADDERS.map((l, i) => (

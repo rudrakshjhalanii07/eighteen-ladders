@@ -2,13 +2,16 @@
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { audio, clock, type Sound } from "@/lib/audio";
+import { FRETS, HOME_STRINGS, SPOTS, TUNING, guitarHome, midiAt, nearest, pathOf, shapeOf, spotIndex, type Spot } from "@/lib/guitar";
 import { DROPS, Juggle, type BallView } from "@/lib/juggle";
-import { HIGH, LOW, MIDIS, isBlack, touchPoint } from "@/lib/keys";
+import { HIGH, LOW, isBlack, touchPoint } from "@/lib/keys";
 import { saveBest, useRecords } from "@/lib/records";
 import {
   FAMILIES, SCALES, chordsOf, homeMidi, intervalName, notesOf, scaleById, spell, stepName, stepSizes, type Scale,
 } from "@/lib/scales";
-import type { Mark, Rect, Stage } from "@/lib/stage";
+import type { Mark } from "@/lib/page";
+import type { Instrument, Layout, Stage } from "@/lib/stage";
+import { useSwipe } from "@/lib/swipe";
 import { THEMES, setTheme, useTheme } from "@/lib/theme";
 import { Transport } from "@/lib/transport";
 import { Choice, Fader, Glyph } from "./controls";
@@ -24,11 +27,19 @@ const MODES: { id: Mode; name: string }[] = [
   { id: "play", name: "Play" }, { id: "juggle", name: "Juggle" }, { id: "build", name: "Build" }, { id: "ear", name: "Ear" },
 ];
 /** Glyphs show how each sound fades, and how each accompaniment fills a bar. */
-const SOUNDS: { id: Sound; name: string; levels: number[] }[] = [
+const SOUNDS: Record<Instrument, { id: Sound; name: string; levels: number[] }[]> = { piano: [
   { id: "piano", name: "Piano", levels: [1, 0.72, 0.52, 0.4, 0.3, 0.24, 0.2, 0.2] },
   { id: "vibes", name: "Vibraphone", levels: [1, 0.8, 0.9, 0.68, 0.76, 0.54, 0.6, 0.4] },
   { id: "strings", name: "Strings", levels: [0.3, 0.6, 0.85, 1, 1, 1, 0.75, 0.4] },
-];
+], guitar: [
+  { id: "steel", name: "Steel", levels: [1, 0.86, 0.74, 0.62, 0.52, 0.44, 0.36, 0.3] },
+  { id: "nylon", name: "Nylon", levels: [0.9, 0.64, 0.46, 0.34, 0.26, 0.2, 0.2, 0.2] },
+  { id: "muted", name: "Muted", levels: [1, 0.35, 0.2, 0, 0, 0, 0, 0] },
+] };
+const PAGES: { id: Instrument; name: string }[] = [{ id: "piano", name: "Piano" }, { id: "guitar", name: "Guitar" }];
+const ROOT_STRINGS = [{ id: "0", name: "Home on 6th" }, { id: "1", name: "5th" }, { id: "2", name: "4th" }];
+/** Seconds between the strings of a strum. */
+const STRUM = 0.028;
 const BACKINGS: { id: Backing; name: string; levels: number[] }[] = [
   { id: "chords", name: "Chords", levels: [1, 0.85, 0.85, 0.85, 0.85, 0.85, 0.7, 0.45] },
   { id: "arpeggio", name: "Arpeggio", levels: [0.25, 0.5, 0.75, 1, 0.25, 0.5, 0.75, 1] },
@@ -67,12 +78,30 @@ function Fingerprint({ scale }: { scale: Scale }) {
   );
 }
 
+/** A key or a place on a string. Plays on touch, on being dragged across, and from the keyboard. A swipe between instruments stays silent. */
+function Touch({ onPlay, ...rest }: { onPlay: (slide: boolean) => void } & Omit<React.ComponentProps<"button">, "onPlay">) {
+  return (
+    <button
+      type="button"
+      {...rest}
+      onPointerDown={(e) => { e.currentTarget.releasePointerCapture(e.pointerId); onPlay(false); }}
+      onPointerEnter={(e) => { if (e.buttons && !e.currentTarget.closest("[data-swiping]")) onPlay(true); }}
+      onClick={(e) => { if (e.detail === 0) onPlay(false); }}
+    />
+  );
+}
+
 export default function Game() {
   const [mode, setMode] = useState<Mode>("play");
   const [scaleId, setScaleId] = useState("major");
   const [previousId, setPreviousId] = useState("natural-minor");
   const [root, setRoot] = useState(0);
-  const [sound, setSound] = useState<Sound>("piano");
+  const [instrument, setInstrument] = useState<Instrument>("piano");
+  /** The guitar string that home is played on. */
+  const [homeString, setHomeString] = useState(HOME_STRINGS[1]);
+  /** Whether the neck shows the whole scale, or only the fingering being learned. */
+  const [allNotes, setAllNotes] = useState(false);
+  const [sounds, setSounds] = useState<Record<Instrument, Sound>>({ piano: "piano", guitar: "steel" });
   const [volume, setVolume] = useState(80);
   const [bpm, setBpm] = useState(76);
   const [backing, setBacking] = useState<Backing>("chords");
@@ -87,7 +116,7 @@ export default function Game() {
   const [verdict, setVerdict] = useState<"right" | "wrong" | null>(null);
   const [hint, setHint] = useState(false);
   const [quiz, setQuiz] = useState<Quiz | null>(null);
-  const [rects, setRects] = useState<Rect[]>([]);
+  const [rects, setRects] = useState<Layout>({ piano: [], guitar: [] });
   const [failed, setFailed] = useState(false);
   const [midiState, setMidiState] = useState<"off" | "on" | "none">("off");
   const best = useRecords();
@@ -98,29 +127,37 @@ export default function Game() {
   const transport = useRef<Transport | null>(null);
   const game = useRef<Juggle | null>(null);
   const pausedAt = useRef(0);
-  const tour = useRef<{ midi: number; t: number }[]>([]);
+  const tour = useRef<{ midi: number; t: number; spot?: Spot }[]>([]);
   const freshHarmony = useRef(true);
   const info = useRef<HTMLDivElement>(null);
+  const deck = useRef<HTMLElement>(null);
 
   const hidden = mode === "ear" && !!quiz && !quiz.guess;
   const scale = scaleById(hidden && quiz ? quiz.answer : scaleId);
-  const home = homeMidi(root);
-  const notes = useMemo(() => notesOf(scale, root), [scale, root]);
+  const guitar = instrument === "guitar";
+  /** The octave in play, which on the guitar depends on the string it starts from. */
+  const homeOf = (pc: number, on = instrument, string = homeString) => (on === "guitar" ? guitarHome(pc, string) : homeMidi(pc));
+  const home = homeOf(root);
+  const notes = useMemo(() => notesOf(scale, root, home), [scale, root, home]);
   const chords = useMemo(() => chordsOf(scale, root), [scale, root]);
   const keyNames = useMemo(() => Array.from({ length: 12 }, (_, pc) => spell(pc, hidden ? ["1"] : scale.degrees)[0]), [scale, hidden]);
   const free = hidden || (mode === "build" && verdict !== "right");
   /** What the computer keys play: scale notes normally, every semitone while the scale is a puzzle. */
-  const playable = useMemo(() => (free ? notesOf(CHROMATIC, root) : notes), [free, notes, root]);
+  const playable = useMemo(() => (free ? notesOf(CHROMATIC, root, home) : notes), [free, notes, root, home]);
+  // Worked out for the guitar whichever instrument is showing, so nothing on the neck changes when it slides in.
+  const path = useMemo(() => pathOf(notesOf(free ? CHROMATIC : scale, root, guitarHome(root, homeString)).map((n) => n.midi), homeString), [free, scale, root, homeString]);
+  const onPath = useMemo(() => new Set(path.map(spotIndex)), [path]);
   /** The staircase is as wide as the keys below it. */
-  const span = rects.length ? rects[rects.length - 1].left + rects[rects.length - 1].width - rects[0].left : undefined;
+  const wide = rects.piano;
+  const span = wide.length ? wide[wide.length - 1].left + wide[wide.length - 1].width - wide[0].left : undefined;
   const live = run.phase === "running" || run.phase === "paused";
   const chordIndex = chordAt % chords.length;
 
   const marks: Mark[] = useMemo(
     () =>
-      MIDIS.map((m) => {
-        const step = (m - home + 24) % 12;
-        const note = notes.find((n) => n.midi % 12 === m % 12);
+      Array.from({ length: 12 }, (_, pc) => {
+        const step = (pc - root + 12) % 12;
+        const note = notes.find((n) => n.midi % 12 === pc);
         if (hidden) return step === 0 ? "home" : "blank";
         if (mode === "build" && verdict !== "right") {
           if (step === 0) return "home";
@@ -129,7 +166,7 @@ export default function Game() {
         }
         return note?.kind ?? "out";
       }),
-    [home, notes, hidden, mode, verdict, picked],
+    [root, notes, hidden, mode, verdict, picked],
   );
 
   // Stage and transport ---------------------------------------------------
@@ -146,9 +183,9 @@ export default function Game() {
 
   const frame = useEffectEvent((now: number): BallView[] => {
     while (tour.current.length && tour.current[0].t <= now) {
-      const { midi } = tour.current.shift()!;
+      const { midi, spot } = tour.current.shift()!;
       if (hidden) continue;
-      stage.current?.strike(midi);
+      stage.current?.strike(midi, spot);
       setStruck(midi);
     }
     const g = game.current;
@@ -208,6 +245,8 @@ export default function Game() {
       stage.current = made;
       made.onFrame = (now) => frame(now);
       made.onLayout = setRects;
+      const layers = deck.current?.querySelectorAll<HTMLElement>(".keys");
+      made.onSlide = (offsets) => layers?.forEach((el, i) => { el.style.transform = `translate3d(${offsets[i] * 100}%, 0, 0)`; });
       audio.prepare();
     }).catch(() => { if (!gone) setFailed(true); });
     return () => {
@@ -218,12 +257,15 @@ export default function Game() {
     };
   }, []);
 
-  const ready = rects.length > 0;
+  const ready = rects.piano.length > 0;
   useEffect(() => {
     if (!ready) return;
     stage.current?.setMarks(marks);
-    stage.current?.setHome(home);
-  }, [marks, home, ready]);
+    stage.current?.setHome(homeMidi(root));
+  }, [marks, root, ready]);
+  useEffect(() => {
+    if (ready) stage.current?.setPath(path, allNotes);
+  }, [path, allNotes, ready]);
   useEffect(() => {
     const colors = THEMES.find((t) => t.id === theme);
     if (ready && colors) stage.current?.setTheme(colors.stage);
@@ -232,7 +274,7 @@ export default function Game() {
     const box = info.current;
     if (!ready || !box) return;
     const watch = new ResizeObserver(() => {
-      // Only the full layout counts, so the piano doesn't jump when a run hides the bar.
+      // Only the full layout counts, so the instrument doesn't jump when a run hides the bar.
       if (box.querySelector(".ruler")) stage.current?.setReserve(box.offsetHeight + 22);
     });
     watch.observe(box);
@@ -242,8 +284,8 @@ export default function Game() {
     if (ready) stage.current?.setChord(rolling && !free ? chords[chordIndex].pcs : []);
   }, [chords, chordIndex, rolling, free, ready]);
   useEffect(() => {
-    audio.setDrone(rolling && backing === "drone" ? home : null);
-  }, [rolling, backing, home]);
+    audio.setDrone(rolling && backing === "drone" ? homeMidi(root) : null);
+  }, [rolling, backing, root]);
 
   // Playing ---------------------------------------------------------------
 
@@ -252,28 +294,33 @@ export default function Game() {
     audio.cancel();
   }
 
-  function playScale(s: Scale, pc = root, down = true) {
+  /** Where a pitch is played on the neck: in the current fingering if it's there, otherwise close by. */
+  const spotFor = (midi: number) => (guitar ? path.find((s) => midiAt(s) === midi) ?? nearest(midi, path[0].fret) : undefined);
+
+  function playScale(s: Scale, pc = root, down = true, on = instrument, string = homeString) {
     audio.wake();
     quiet();
     setStruck(null);
-    const up = notesOf(s, pc).map((n) => n.midi);
+    const midis = notesOf(s, pc, homeOf(pc, on, string)).map((n) => n.midi);
+    const spots = on === "guitar" ? pathOf(midis, string) : [];
+    const up = midis.map((midi, i) => ({ midi, spot: spots[i] as Spot | undefined }));
     const line = down ? [...up, ...up.slice(0, -1).reverse()] : up;
     // Half a second a note at the default tempo, with a breath on the top note.
     const gap = (38 / bpm) * (s.id === "chromatic" ? 0.7 : 1);
     const start = clock() + 0.08;
     const top = up.length - 1;
-    tour.current = line.map((midi, i) => ({ midi, t: start + (i + (i > top ? 0.5 : 0)) * gap }));
-    tour.current.forEach(({ midi, t }) => audio.note(midi, t, 0.72));
+    tour.current = line.map((n, i) => ({ ...n, t: start + (i + (i > top ? 0.5 : 0)) * gap }));
+    tour.current.forEach(({ midi, t, spot }) => audio.note(midi, t, 0.72, spot?.string));
   }
 
-  function press(midi: number, vel = 0.85, slide = false) {
+  function press(midi: number, vel = 0.85, slide = false, spot = spotFor(midi)) {
     if (run.phase === "paused") return;
     const now = clock();
     audio.wake();
     if (tour.current.length) quiet();
     setReached(midi === home + 12 ? 12 : (midi - home + 48) % 12);
-    audio.note(midi, now, vel);
-    stage.current?.strike(midi);
+    audio.note(midi, now, vel, spot?.string);
+    stage.current?.strike(midi, spot);
     setStruck(midi);
     const step = (midi - home + 48) % 12;
     if (mode === "build" && verdict !== "right" && step !== 0 && !slide) {
@@ -290,6 +337,28 @@ export default function Game() {
         setRun((r) => ({ ...r, catches: g.catches, pattern: g.patternName }));
       }
     }
+  }
+
+  /** Sounds a chord: together on the keyboard, strummed as a real shape on the guitar. */
+  function playChord(pcs: number[]) {
+    audio.wake();
+    const shape = guitar ? shapeOf(pcs) : [];
+    if (shape.length) {
+      const now = clock();
+      shape.forEach((spot, i) => {
+        audio.note(midiAt(spot), now + i * STRUM, 0.62, spot.string);
+        setTimeout(() => stage.current?.strike(midiAt(spot), spot), i * STRUM * 1000);
+      });
+    } else pcs.map((pc) => fold(pc, home)).forEach((m) => { audio.note(m, clock(), 0.6); stage.current?.strike(m, spotFor(m)); });
+  }
+  /** One string picked over the sound hole, holding the chord that is current. */
+  function pickString(string: number) {
+    audio.wake();
+    const shape = free ? [] : shapeOf(chords[chordIndex].pcs);
+    const spot = shape.length ? shape.find((s) => s.string === string) : { string, fret: 0 };
+    if (!spot) return;
+    audio.note(midiAt(spot), clock(), 0.7, string);
+    stage.current?.strike(midiAt(spot), spot);
   }
 
   function roll() {
@@ -310,10 +379,16 @@ export default function Game() {
     game.current = null;
     setRun(NO_RUN);
   }
+  /** Where the balls land for each note of a scale. */
+  function landings(s: Scale, pc: number, on = instrument, string = homeString) {
+    const midis = notesOf(s, pc, homeOf(pc, on, string)).map((n) => n.midi);
+    const st = stage.current;
+    return on === "guitar" && st ? pathOf(midis, string).map((spot) => st.spotPoint(spot)) : midis.map(touchPoint);
+  }
   function startJuggle() {
     if (!transport.current) return;
     roll();
-    game.current = new Juggle(notes.map((n) => touchPoint(n.midi)), transport.current.beatAfter);
+    game.current = new Juggle(landings(scale, root), transport.current.beatAfter);
     setRun({ ...NO_RUN, phase: "running", pattern: game.current.patternName });
   }
   function pause() {
@@ -352,11 +427,35 @@ export default function Game() {
     if (rolling) audio.clearBed();
     if (mode === "build") resetBuild();
     if (game.current && live) {
-      game.current.retune(notesOf(next, pc).map((n) => touchPoint(n.midi)));
+      game.current.retune(landings(next, pc));
       setRun((r) => ({ ...r, mixed: true }));
     } else if (run.phase === "over") endRun();
     if (!rolling && (mode === "play" || mode === "ear")) playScale(next, pc, false);
   }
+
+  /** Turns to another instrument. The scale, the key and anything that is playing carry on. */
+  function turnTo(next: Instrument) {
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    stage.current?.goTo(next, calm);
+    if (next === instrument) return;
+    quiet();
+    setInstrument(next);
+    setStruck(null);
+    setReached(null);
+    audio.sound = sounds[next];
+    if (game.current && live) game.current.retune(landings(scale, root, next));
+  }
+  function changeString(string: number) {
+    setHomeString(string);
+    setReached(null);
+    if (game.current && live) game.current.retune(landings(scale, root, "guitar", string));
+    else if (!rolling && !hidden && mode !== "build") playScale(scale, root, false, "guitar", string);
+  }
+  useSwipe(
+    deck,
+    (by) => { if (ready) stage.current?.drag(by); },
+    (step) => { if (ready) turnTo(PAGES[Math.max(0, Math.min(PAGES.length - 1, PAGES.findIndex((p) => p.id === instrument) + step))].id); },
+  );
 
   function pick(id: string) {
     if (hidden && quiz) {
@@ -442,7 +541,9 @@ export default function Game() {
       // Space always belongs to the transport, even when a button was clicked last.
       e.preventDefault();
       toggle();
-    } else if (key === "x" && !hidden) pick(previousId);
+    } else if (key === "[") turnTo("piano");
+    else if (key === "]") turnTo("guitar");
+    else if (key === "x" && !hidden) pick(previousId);
     else if (key === "enter" && !(e.target instanceof Element && e.target.closest("button, [role=button]"))) playScale(scale);
     else if (key === "escape") { quiet(); if (live) { stopRolling(); endRun(); } else stopRolling(); }
   });
@@ -496,14 +597,14 @@ export default function Game() {
 
   // View ------------------------------------------------------------------
 
-  const names = new Map((free ? notesOf(CHROMATIC, root) : notes).slice(0, -1).map((n) => [n.midi % 12, n]));
+  const names = new Map(playable.slice(0, -1).map((n) => [n.midi % 12, n]));
   const heard = struck === null ? undefined : names.get(struck % 12);
   const full = `${keyNames[root]} ${scale.name.toLowerCase()}`;
 
   let title = full;
   let text = scale.about;
   if (mode === "juggle") {
-    if (run.phase === "ready") text = `Play each note as the ball touches its key. One lands on every beat, more balls join as you go, and ${DROPS} drops end the run.`;
+    if (run.phase === "ready") text = `Play each note as the ball touches its ${guitar ? "fret" : "key"}. One lands on every beat, more balls join as you go, and ${DROPS} drops end the run.`;
     if (live) text = `${run.phase === "paused" ? "Paused" : run.pattern} in ${full}`;
     if (live) title = `${run.catches}`;
     if (run.phase === "over") {
@@ -513,7 +614,7 @@ export default function Game() {
     }
   }
   if (mode === "build") {
-    text = hint ? `Steps from home: ${stepSizes(scale).map(stepName).join(", ")}.` : `Mark the ${scale.degrees.length} notes of this scale on the keyboard. Home is already set.`;
+    text = hint ? `Steps from home: ${stepSizes(scale).map(stepName).join(", ")}.` : `Mark the ${scale.degrees.length} notes of this scale on the ${guitar ? "neck" : "keyboard"}. Home is already set.`;
     if (verdict === "wrong") {
       const want = notes.slice(0, -1).map((n) => n.midi - home);
       const extra = picked.filter((s) => !want.includes(s)).length;
@@ -523,8 +624,18 @@ export default function Game() {
     if (verdict === "right") text = `Correct. ${scale.about}`;
   }
   if (mode === "ear" && quiz) {
-    if (hidden) { title = "Which scale is this?"; text = "Choose one of the four lit scales above. Test ideas on the keyboard first if you like."; }
+    if (hidden) { title = "Which scale is this?"; text = "Choose one of the four lit scales above. Test ideas on the instrument first if you like."; }
     else if (scaleId === quiz.answer) text = `${quiz.guess === quiz.answer ? "Correct." : `Not ${scaleById(quiz.guess ?? "").name.toLowerCase()}.`} ${scale.about}`;
+  }
+
+  /** What the colours mean, naming the notes of the current scale. */
+  const legend: { kind: string; name: string; notes: string[]; about: string }[] = [{ kind: "home", name: "Home", notes: [names.get(root)?.name ?? keyNames[root]], about: "where tunes come to rest" }];
+  if (mode === "build" && free) legend.push({ kind: "plain", name: "Marked", notes: [], about: "the notes you have chosen" });
+  if (!free) {
+    const called = (kind: string) => notes.filter((n) => n.kind === kind).map((n) => n.name);
+    const signature = called("signature");
+    if (signature.length) legend.push({ kind: "signature", name: "Signature", notes: signature, about: "what gives this scale its sound" });
+    legend.push({ kind: "plain", name: "Other notes", notes: called("plain").length > 7 ? [] : called("plain"), about: "the rest of the scale" });
   }
 
   /** Major and Lydian differ by one note, so the change between them is offered as that note. */
@@ -543,7 +654,7 @@ export default function Game() {
           <div className="cells themes" role="group" aria-label="Colour theme">
             {THEMES.map((t) => <button key={t.id} type="button" data-swatch={t.id} aria-label={t.name} title={t.name} aria-pressed={theme === t.id} onClick={() => setTheme(t.id)}><i /></button>)}
           </div>
-          <Choice label="Sound" className="sounds" options={SOUNDS} value={sound} onChange={(id) => { audio.sound = id; setSound(id); audio.wake(); if (!rolling) audio.note(home); }} />
+          <Choice label="Sound" className="sounds" options={SOUNDS[instrument]} value={sounds[instrument]} onChange={(id) => { audio.sound = id; setSounds((all) => ({ ...all, [instrument]: id })); audio.wake(); if (!rolling) audio.note(home, clock(), 0.8, guitar ? homeString : undefined); }} />
           <Fader label="Volume" text={`Volume ${volume}`} min={0} max={100} value={volume} onChange={(v) => { setVolume(v); audio.setVolume(v / 100); }} />
           <button type="button" className="btn midi" data-state={midiState} onClick={connectMidi}>
             {midiState === "on" ? "MIDI connected" : midiState === "none" ? "No MIDI found" : "Connect MIDI"}
@@ -579,12 +690,16 @@ export default function Game() {
         </div>
       </section>
 
-      <section className="deck">
+      <section className="deck" ref={deck} data-instrument={instrument}>
         <div className="info" ref={info} style={{ "--span": span ? `${Math.round(span)}px` : undefined } as React.CSSProperties} data-live={live || undefined}>
           <div className="say">
             <h1>{title}</h1>
             <p aria-live={live ? "off" : "polite"}>{text}</p>
           </div>
+          <div className="tools">
+          <Choice label="Instrument" className="pages" options={PAGES} value={instrument} onChange={turnTo} />
+          {guitar && !live && <Choice label="String that home is on" className="roots" options={ROOT_STRINGS} value={String(homeString)} onChange={(s) => changeString(Number(s))} />}
+          {guitar && !live && <div className="cells"><button type="button" aria-pressed={allNotes} onClick={() => setAllNotes(!allNotes)}>All notes</button></div>}
           <div className="cells side">
             {live && (
               <span className="lives" role="img" aria-label={`${DROPS - run.drops} drops left`}>
@@ -593,7 +708,7 @@ export default function Game() {
             )}
             {mode === "play" && <button type="button" className="btn" onClick={() => playScale(scale)}>Hear scale</button>}
             {mode === "play" && fourth && <button type="button" className="btn" onClick={() => pick(fourth.id)}>{fourth.name} {previousId === fourth.id && <kbd>X</kbd>}</button>}
-            {mode === "play" && previousId !== scaleId && previousId !== fourth?.id && <button type="button" className="btn" onClick={() => pick(previousId)}>Swap to {scaleById(previousId).name.toLowerCase()} <kbd>X</kbd></button>}
+            {mode === "play" && previousId !== scaleId && previousId !== fourth?.id && <button type="button" className="btn swap" onClick={() => pick(previousId)}>Swap to {scaleById(previousId).name.toLowerCase()} <kbd>X</kbd></button>}
             {run.phase === "paused" && <button type="button" className="btn" onClick={endRun}>End run</button>}
             {mode === "build" && verdict !== "right" && (
               <>
@@ -613,37 +728,73 @@ export default function Game() {
               </>
             )}
           </div>
+          </div>
           {!live && !free && <Ruler notes={notes} reached={reached} onPlay={press} />}
+          {!live && (
+            <ul className="legend" aria-label="What the colours mean">
+              {legend.map((l) => (
+                <li key={l.kind} data-kind={l.kind}>
+                  <b>{l.name}</b> {l.notes.length > 0 && <em>{l.notes.join(" ")}</em>} <span>{l.about}</span>
+                </li>
+              ))}
+            </ul>
+          )}
           <p className="heard" aria-hidden="true">{heard ? `${heard.name}, ${intervalName(heard.degree).toLowerCase()}` : struck !== null ? "Outside the scale" : ""}</p>
         </div>
 
         <canvas ref={canvas} className="stage" aria-hidden="true" />
-        {failed && <p className="failed">This browser can&apos;t draw the keyboard. Turn on hardware acceleration, or open the page in another browser.</p>}
-        <div className="keys" data-small={(ready && rects[0].width < 60) || undefined} role="group" aria-label="Keyboard, F3 to F5">
-          {rects.map((r, i) => {
+        {failed && <p className="failed">This browser can&apos;t draw the instruments. Turn on hardware acceleration, or open the page in another browser.</p>}
+        <div className="keys" inert={guitar} data-small={(ready && rects.piano[0].width < 60) || undefined} role="group" aria-label="Keyboard, F3 to F5">
+          {rects.piano.map((r, i) => {
             const midi = LOW + i;
             const note = names.get(midi % 12);
             const slot = playable.findIndex((n) => n.midi === midi);
-            const shown = free ? !isBlack(midi) || marks[i] !== "blank" : !!note;
+            const shown = free ? !isBlack(midi) || marks[midi % 12] !== "blank" : !!note;
             return (
-              <button
+              <Touch
                 key={midi}
-                type="button"
                 className="key"
                 data-black={isBlack(midi) || undefined}
                 data-midi={midi}
                 aria-label={note ? note.name.replace("♭", " flat").replace("♯", " sharp") + (midi > HIGH - 12 ? ", upper" : "") : `Key ${i + 1}, outside the scale`}
-                aria-pressed={mode === "build" ? picked.includes((midi - home + 24) % 12) : undefined}
+                aria-pressed={mode === "build" ? picked.includes((midi - root) % 12) : undefined}
                 style={r}
-                onPointerDown={(e) => { e.currentTarget.releasePointerCapture(e.pointerId); press(midi); }}
-                onPointerEnter={(e) => { if (e.buttons) press(midi, 0.7, true); }}
-                onClick={(e) => { if (e.detail === 0) press(midi); }}
+                onPlay={(slide) => press(midi, slide ? 0.7 : 0.85, slide)}
               >
                 {shown && <b>{note?.name}</b>}
                 {shown && slot >= 0 && playable.length <= 8 && <kbd>{LETTERS[slot].toUpperCase()}</kbd>}
-              </button>
+              </Touch>
             );
           })}
+        </div>
+        <div className="keys neck" inert={!guitar} role="group" aria-label={`Guitar neck, open strings to fret ${FRETS}`}>
+          {rects.guitar.slice(0, SPOTS.length).map((r, i) => {
+            const spot = SPOTS[i];
+            const midi = midiAt(spot);
+            const note = names.get(midi % 12);
+            const mark = marks[midi % 12];
+            const main = onPath.has(i);
+            const place = `string ${6 - spot.string}, ${spot.fret ? `fret ${spot.fret}` : "open"}`;
+            return (
+              <Touch
+                key={i}
+                className="spot"
+                data-mark={mark}
+                data-main={main || undefined}
+                // Tab walks through the fingering, not all ninety-six places on the neck.
+                tabIndex={onPath.has(i) ? 0 : -1}
+                aria-label={`${note ? note.name.replace("♭", " flat").replace("♯", " sharp") : "Outside the scale"}, ${place}`}
+                aria-pressed={mode === "build" ? picked.includes((midi - root + 12) % 12) : undefined}
+                style={r}
+                onPlay={(slide) => press(midi, slide ? 0.65 : 0.85, slide, spot)}
+              >
+                {mark !== "out" && mark !== "blank" && (main || allNotes) && <b>{note?.name}</b>}
+              </Touch>
+            );
+          })}
+          {rects.guitar.slice(SPOTS.length).map((r, string) => (
+            <Touch key={string} className="spot" tabIndex={-1} aria-label={`Pick string ${TUNING.length - string}`} style={r} onPlay={() => pickString(string)} />
+          ))}
         </div>
       </section>
 
@@ -666,10 +817,7 @@ export default function Game() {
                 key={i}
                 type="button"
                 data-now={(rolling && i === chordIndex && backing !== "drone" && backing !== "click") || undefined}
-                onClick={() => {
-                  audio.wake();
-                  c.pcs.map((pc) => fold(pc, home)).forEach((m) => { audio.note(m, clock(), 0.6); stage.current?.strike(m); });
-                }}
+                onClick={() => playChord(c.pcs)}
               >
                 {c.name}
                 <Glyph levels={Array.from({ length: 12 }, (_, n) => (c.pcs.includes((root + n) % 12) ? 1 : 0))} />

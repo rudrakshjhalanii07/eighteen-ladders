@@ -9,7 +9,8 @@
   --soft: #aaa69d;
   --home: #dba545;
   --signature: #78b3e0;
-  /* Everything else is mixed from the colours above, so a theme is only these eight. */
+  --plain: #86c9a5;
+  /* Everything else is mixed from the colours above, so a theme is only these nine. */
   --press: color-mix(in srgb, var(--cell-hover) 84%, var(--text));
   --edge: color-mix(in srgb, var(--cell-hover) 82%, var(--text));
   --on-home: color-mix(in srgb, var(--home) 11%, #060606);
@@ -18,9 +19,9 @@
   --past-text: color-mix(in srgb, var(--text) 84%, var(--home));
   color-scheme: dark;
 }
-:root:has([data-theme="midnight"]) { --bg: #0e121b; --raise: #161c28; --cell: #1f2737; --cell-hover: #2e394e; --text: #eceae4; --soft: #a4adbf; --home: #8fb0ff; --signature: #ff9f7d; }
-:root:has([data-theme="verdigris"]) { --bg: #0d1413; --raise: #141e1c; --cell: #1c2926; --cell-hover: #2a3c38; --text: #eeeae0; --soft: #a0afa9; --home: #7bd0ae; --signature: #f5ab69; }
-:root:has([data-theme="rosewood"]) { --bg: #18110f; --raise: #221815; --cell: #2e211d; --cell-hover: #43302a; --text: #f2e8de; --soft: #b8a79d; --home: #f0a27a; --signature: #82c8c5; }
+:root:has([data-theme="midnight"]) { --bg: #0e121b; --raise: #161c28; --cell: #1f2737; --cell-hover: #2e394e; --text: #eceae4; --soft: #a4adbf; --home: #8fb0ff; --signature: #ff9f7d; --plain: #6fd3c3; }
+:root:has([data-theme="verdigris"]) { --bg: #0d1413; --raise: #141e1c; --cell: #1c2926; --cell-hover: #2a3c38; --text: #eeeae0; --soft: #a0afa9; --home: #7bd0ae; --signature: #f5ab69; --plain: #bbaef0; }
+:root:has([data-theme="rosewood"]) { --bg: #18110f; --raise: #221815; --cell: #2e211d; --cell-hover: #43302a; --text: #f2e8de; --soft: #b8a79d; --home: #f0a27a; --signature: #82c8c5; --plain: #c8b3ea; }
 
 html, body { height: 100%; }
 body {
@@ -138,12 +139,21 @@ kbd { font: inherit; font-size: 13px; font-weight: 500; opacity: .62; }
 [aria-pressed="true"] > .print i[data-kind="signature"] { background: var(--on-home); }
 
 /* Deck */
-.deck { position: relative; min-height: 0; }
+.deck { position: relative; min-height: 0; overflow: hidden; touch-action: pan-y; cursor: grab; }
+.deck[data-swiping] { cursor: grabbing; }
 .info { position: absolute; inset: 0 0 auto; padding: clamp(12px, 2.4vh, 26px) var(--pad) 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 32px; }
 .say h1 { font-size: clamp(26px, 2.7vw, 40px); font-weight: 600; line-height: 1.1; letter-spacing: -.022em; }
 .say p { width: calc(100vw - 2 * var(--pad) - 190px); max-width: 112ch; margin-top: 7px; color: var(--soft); line-height: 1.45; text-wrap: pretty; }
+.say { position: relative; z-index: 4; pointer-events: none; }
+[data-instrument="guitar"] .tools .cells { background: var(--bg); border-radius: 10px; }
+/* The guitar has more controls. X still swaps when the button has no room. */
+@media (min-width: 861px) and (max-width: 1360px) { [data-instrument="guitar"] .swap { display: none; } }
+[data-instrument="guitar"] .ruler button { box-shadow: 0 0 0 3px var(--bg); }
+[data-instrument="guitar"] .heard:not(:empty) { position: relative; z-index: 4; padding: 2px 10px; border-radius: 6px; background: var(--bg); }
 .info[data-live] h1 { font-size: clamp(40px, 5vw, 72px); line-height: 1; }
-.side { grid-area: 1 / 2; position: relative; z-index: 4; align-items: center; align-self: start; justify-self: end; }
+.tools { grid-area: 1 / 2; position: relative; z-index: 4; display: flex; align-self: start; justify-self: end; gap: 10px; }
+.side { align-items: center; }
+.pages > button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
 .streak { margin-right: 11px; color: var(--soft); }
 .lives { display: flex; gap: 6px; }
 .side > :is(.lives, .streak) + button { border-top-left-radius: 10px; border-bottom-left-radius: 10px; }
@@ -156,8 +166,8 @@ kbd { font: inherit; font-size: 13px; font-weight: 500; opacity: .62; }
 .ruler button:first-child { border-radius: 10px 4px 4px 10px; }
 .ruler button:last-child { border-radius: 4px 10px 10px 4px; }
 .ruler button:hover { background: var(--cell-hover); }
-/* A coloured lip marks home and the signature notes. */
-.ruler button::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; border-radius: inherit; border-bottom-left-radius: 0; border-bottom-right-radius: 0; background: var(--edge); }
+/* A coloured lip in the same colours as the notes on the instrument. */
+.ruler button::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; border-radius: inherit; border-bottom-left-radius: 0; border-bottom-right-radius: 0; background: var(--plain); }
 .ruler [data-kind="home"]::before { background: var(--home); }
 .ruler [data-kind="signature"]::before { background: var(--signature); }
 .ruler b { font-size: 19px; font-weight: 620; }
@@ -175,10 +185,24 @@ kbd { font: inherit; font-size: 13px; font-weight: 500; opacity: .62; }
 .ruler [data-state="now"], .ruler [data-state="now"]:hover { background: var(--home); color: var(--on-home); }
 .ruler [data-state="now"] :is(span, i) { color: color-mix(in srgb, var(--home) 28%, #060606); }
 .ruler [data-state="now"]::before { background: color-mix(in srgb, var(--home) 60%, #fff); }
+/* On the right, clear of the guitar's body. */
+.legend { grid-column: 1 / -1; justify-self: center; width: 100%; max-width: max(var(--span, 100%), 640px); position: relative; z-index: 4; display: flex; justify-content: flex-end; gap: 6px 26px; font-size: 14px; line-height: 1.3; white-space: nowrap; pointer-events: none; }
+.legend li::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 8px; border-radius: 50%; background: var(--plain); vertical-align: -1px; }
+.legend [data-kind="home"]::before { background: var(--home); }
+.legend [data-kind="signature"]::before { background: var(--signature); }
+.legend b { font-weight: 620; }
+.legend em { margin-left: 3px; font-style: normal; word-spacing: .18em; }
+.legend span { margin-left: 3px; color: var(--soft); }
+[data-instrument="guitar"] .legend { max-width: none; }
+@media (max-width: 1420px) { .legend span { display: none; } }
 .heard { grid-area: 1 / 2; justify-self: end; align-self: end; min-height: 1.45em; line-height: 1.45; font-weight: 520; white-space: nowrap; }
 
 .stage { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; pointer-events: none; }
-.keys { position: absolute; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; }
+/* Each instrument is a page. The stage moves them during a swipe. */
+.keys { position: absolute; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; will-change: transform; }
+.keys.neck { overflow: visible; transform: translate3d(200%, 0, 0); }
+/* The body rises behind the text on the left, so it falls into shadow there. */
+.neck::before { content: ""; position: absolute; inset: 0 0 auto -100%; height: 168px; background: linear-gradient(var(--bg) 52%, transparent); }
 .key { position: absolute; z-index: 1; pointer-events: auto; touch-action: none; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 7px; color: #1d1d1f; line-height: 1.25; }
 .key[data-black] { z-index: 2; color: var(--text); padding-bottom: 5px; }
 .key b { font-size: 15px; font-weight: 640; }
@@ -188,6 +212,11 @@ kbd { font: inherit; font-size: 13px; font-weight: 500; opacity: .62; }
 .keys[data-small] .key { padding-bottom: 3px; line-height: 1.1; }
 .keys[data-small] .key b { font-size: 13px; }
 .keys[data-small] .key kbd { font-size: 12px; }
+.spot { position: absolute; display: grid; place-items: center; pointer-events: auto; touch-action: none; border-radius: 6px; color: color-mix(in srgb, var(--text) 88%, transparent); line-height: 1; }
+.spot b { font-size: 12px; font-weight: 600; font-stretch: 88%; letter-spacing: -.02em; }
+.spot[data-main] b { font-size: 13px; font-weight: 720; color: #0b0a08; }
+.spot:hover { background: rgb(255 255 255 / .1); }
+.spot:focus-visible { outline-offset: -2px; }
 .failed { position: absolute; bottom: 20%; left: var(--pad); max-width: 50ch; }
 
 /* Transport */
@@ -203,7 +232,8 @@ kbd { font: inherit; font-size: 13px; font-weight: 500; opacity: .62; }
 .chords > button { flex-direction: column; gap: 5px; min-width: 76px; line-height: 1.1; }
 .chords .glyph { height: 8px; }
 
-@media (max-width: 1140px) { .info:has(.ruler) .say p { min-height: 2.9em; } }
+@media (max-width: 1140px) { .info:has(.ruler) .say p { min-height: 2.9em; } .neck::before { height: 190px; } }
+@media (max-width: 719px) { .keys.neck { overflow: hidden; } }
 @media (max-width: 1300px) { .backing .glyph { display: none; } .go { min-width: 176px; } .midi { display: none; } }
 @media (max-width: 1240px) { .sounds .glyph { display: none; } }
 @media (max-width: 1080px) { .output > .fader { display: none; } .go kbd { display: none; } .tempo { flex-basis: 190px; } .chords > button { min-width: 58px; padding: 0 8px; } }
@@ -233,12 +263,16 @@ kbd { font: inherit; font-size: 13px; font-weight: 500; opacity: .62; }
   .family button { height: 38px; }
   .info { grid-template-columns: minmax(0, 1fr); gap: 10px; padding-top: 12px; }
   .info[data-live] { grid-template-columns: 1fr auto; }
-  .side { grid-area: auto; justify-self: start; }
-  .info[data-live] .side { grid-area: 1 / 2; justify-self: end; }
+  /* One row that scrolls sideways, so the instrument keeps its height. */
+  .tools { grid-area: auto; justify-self: stretch; gap: 6px; margin-inline: calc(-1 * var(--pad)); padding-inline: var(--pad); overflow-x: auto; scrollbar-width: none; touch-action: pan-x; }
+  .info[data-live] .tools { grid-area: 1 / 2; justify-self: end; margin: 0; padding: 0; }
   .say h1 { font-size: 24px; }
+  .neck::before { height: 200px; }
   .say p { width: auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; line-height: 1.35; }
   .heard, .key kbd, .ruler span, .ruler i { display: none; }
   .ruler-box { grid-column: 1; }
+  .legend { grid-column: 1; justify-content: flex-start; gap: 16px; font-size: 13px; }
+  .legend em { display: none; }
   .ruler { --low: 34px; --climb: 14px; gap: 2px; margin-top: 0; }
   .ruler button { grid-template-columns: 1fr; justify-items: center; padding: 0 0 7px; }
   .ruler b { font-size: 14px; }
