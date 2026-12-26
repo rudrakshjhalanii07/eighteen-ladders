@@ -5,6 +5,8 @@ import type { Spot } from "./guitar";
 import { DrumPage, studio } from "./drum-page";
 import type { Kit } from "./drum-sounds";
 import type { Lane } from "./drums";
+import type { FluteKey } from "./flute";
+import { FlutePage, type FluteBody } from "./flute-page";
 import { GuitarPage } from "./guitar-page";
 import { arc, type BallView } from "./juggle";
 import type { Point } from "./keys";
@@ -14,9 +16,9 @@ import type { Stroke } from "./tabla";
 import { TablaPage } from "./tabla-page";
 import type { StageColors } from "./theme";
 
-export type Instrument = "piano" | "guitar" | "drums" | "tabla";
+export type Instrument = "piano" | "guitar" | "flute" | "drums" | "tabla";
 /** In the order they sit side by side. */
-export const INSTRUMENTS: Instrument[] = ["piano", "guitar", "drums", "tabla"];
+export const INSTRUMENTS: Instrument[] = ["piano", "guitar", "flute", "drums", "tabla"];
 export type Layout = Record<Instrument, Rect[]>;
 
 /** Seconds to turn a whole page. */
@@ -34,6 +36,7 @@ export class Stage {
   private renderer: THREE.WebGLRenderer;
   private piano: PianoPage;
   private guitar: GuitarPage;
+  private flute: FlutePage;
   private drums: DrumPage;
   private tabla: TablaPage;
   private balls: { mesh: THREE.Mesh; ring: THREE.Mesh; ringMat: THREE.MeshBasicMaterial; path: THREE.Line; spots: Float32Array }[] = [];
@@ -45,6 +48,8 @@ export class Stage {
   private raf = 0;
   private then = 0;
   private reserve = 176;
+  /** The flute can have less text above it than the others. */
+  private fluteReserve = 176;
   private size = { w: 0, h: 0 };
   /** Where the slide is: 0 on the first instrument, 1 on the second. */
   private at = 0;
@@ -73,6 +78,7 @@ export class Stage {
     pmrem.dispose();
     this.piano = new PianoPage(env);
     this.guitar = new GuitarPage(env);
+    this.flute = new FlutePage(drumEnv);
     this.drums = new DrumPage(drumEnv);
     this.tabla = new TablaPage(drumEnv);
     this.buildBalls();
@@ -141,6 +147,16 @@ export class Stage {
     this.reserve = px;
     this.resize();
   }
+  /** The keys held down on the flute, and the note they give. */
+  setGrip(keys: FluteKey[], midi: number | null) { this.flute.setGrip(keys, midi); }
+  setFluteBody(body: FluteBody, sa: number) { this.flute.setBody(body, sa); this.resize(); }
+  /** Where a ball lands on the flute's chart, from 0 at its left end to 1. */
+  chartPoint(along: number): Point { return this.flute.chartPoint(along); }
+  setFluteReserve(px: number) {
+    if (Math.abs(this.fluteReserve - px) < 1) return;
+    this.fluteReserve = px;
+    this.resize();
+  }
   /** Moves a drum or cymbal as if it had been hit. */
   strikeDrum(lane: Lane, vel: number, byPlayer: boolean) { this.drums.hit(lane, vel, byPlayer); }
   /** Drums that the beat on show makes use of, which stay lit. */
@@ -158,6 +174,8 @@ export class Stage {
   /** The part of the page the tabla has to itself. */
   setTablaFrame(frame: Rect) { this.tabla.frame = frame; this.resize(); }
   strike(midi: number, spot?: Spot) { this.pages[this.target].strike(midi, spot); }
+  /** Keeps the flute sounding on screen while a note is held. */
+  holdFlute(on: boolean) { this.flute.hold(on); }
   /** Where a ball touches a place on the neck. */
   spotPoint(s: Spot): Point { return this.guitar.touchPoint(s); }
 
@@ -219,7 +237,7 @@ export class Stage {
     if (!w || !h) return;
     if (this.size.w !== w || this.size.h !== h) this.renderer.setSize(w, h, false);
     this.size = { w, h };
-    this.onLayout?.({ piano: this.piano.layout(w, h, this.reserve), guitar: this.guitar.layout(w, h, this.reserve), drums: this.drums.layout(w, h), tabla: this.tabla.layout(w, h) });
+    this.onLayout?.({ piano: this.piano.layout(w, h, this.reserve), guitar: this.guitar.layout(w, h, this.reserve), flute: this.flute.layout(w, h, this.fluteReserve), drums: this.drums.layout(w, h), tabla: this.tabla.layout(w, h) });
     this.spacing = this.guitar.narrow ? 1 : 1.04 + this.guitar.overhang / w;
     this.moveTo(this.at);
     this.shade();
@@ -294,6 +312,7 @@ export class Stage {
     this.observer.disconnect();
     this.piano.scene.environment?.dispose();
     this.guitar.dispose();
+    this.flute.dispose();
     this.drums.dispose();
     this.tabla.dispose();
     for (const { scene } of this.pages) {

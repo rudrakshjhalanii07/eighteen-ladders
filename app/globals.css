@@ -163,7 +163,7 @@ kbd { font: inherit; font-size: 13px; font-weight: 500; opacity: .62; }
 .say { position: relative; z-index: 4; pointer-events: none; }
 [data-instrument="guitar"] .tools .cells { background: var(--bg); border-radius: 10px; }
 /* The guitar has more controls. X still swaps when the button has no room. */
-@media (min-width: 861px) and (max-width: 1560px) { [data-instrument="guitar"] .swap { display: none; } }
+@media (min-width: 861px) and (max-width: 1560px) { [data-instrument="guitar"] .swap, [data-instrument="flute"] .swap { display: none; } }
 [data-instrument="guitar"] .ruler button { box-shadow: 0 0 0 3px var(--bg); }
 [data-instrument="guitar"] .heard:not(:empty) { padding: 2px 10px; border-radius: 6px; background: var(--bg); }
 .info[data-live] h1 { font-size: clamp(40px, 5vw, 72px); line-height: 1; }
@@ -279,6 +279,66 @@ kbd { font: inherit; font-size: 13px; font-weight: 500; opacity: .62; }
 .keys[data-small] .key em { width: 16px; height: 16px; margin-bottom: 3px; font-size: 11px; }
 .spot i { font-style: normal; font-size: clamp(14px, 90cqh, 22px); font-weight: 500; color: var(--text); }
 .failed { position: absolute; bottom: 20%; left: var(--pad); max-width: 50ch; }
+
+/* Flute: the keys on the model, and a chart of fingerings under it */
+.keys.flute { transform: translate3d(200%, 0, 0); }
+.flute-key { position: absolute; display: grid; place-items: center; border-radius: 50%; pointer-events: auto; touch-action: manipulation; }
+.flute-key[data-side] { border-radius: 9px; }
+.flute-key:hover { box-shadow: 0 0 0 2px rgb(255 255 255 / .55); }
+.flute-key em { display: grid; place-items: center; min-width: 17px; height: 17px; padding: 0 3px; border-radius: 5px; background: #14110b; color: #f6f1e6; font-style: normal; font-size: 12px; font-weight: 700; line-height: 1; pointer-events: none; }
+.flute-chart { position: absolute; display: flex; gap: 3px; }
+.flute-note { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 5px; padding: 10px 2px 7px; border-radius: 4px; background: var(--cell); color: var(--text); line-height: 1.1; pointer-events: auto; touch-action: none; transition: background .16s, opacity .16s; --c: var(--edge); }
+.flute-note:first-child { border-radius: 10px 4px 4px 10px; }
+.flute-note:last-child { border-radius: 4px 10px 10px 4px; }
+.flute-note::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; border-radius: 4px 4px 0 0; background: var(--c); }
+.flute-note[data-mark="home"], .grip[data-kind="home"] { --c: var(--home); }
+.flute-note[data-mark="signature"] { --c: var(--signature); }
+.flute-note[data-mark="plain"] { --c: var(--plain); }
+.flute-note[data-mark="wrong"] { --c: #e0665b; }
+/* In a chord the colours stand for its parts, whatever the note is in the scale. */
+.flute-note[data-tone="home"] { --c: var(--home); }
+.flute-note[data-tone="signature"] { --c: var(--signature); }
+.flute-note[data-tone="plain"] { --c: var(--plain); }
+.flute-note:hover { background: var(--cell-hover); }
+.flute-note[data-under] { background: color-mix(in srgb, var(--c) 17%, var(--cell)); }
+.flute-note[data-tone], .flute-note[data-now], .flute-note[aria-pressed="true"] { background: color-mix(in srgb, var(--c) 34%, var(--cell)); }
+.flute-note[data-now] { box-shadow: inset 0 0 0 2px var(--c); }
+.flute-note[data-faded]:not([data-now]) { opacity: .4; }
+.flute-note[data-slim] { background: var(--raise); }
+.flute-note[data-slim] b { font-size: 14px; font-weight: 520; color: var(--soft); }
+.flute-note:focus-visible { outline-offset: -3px; }
+.flute-note b { font-size: 18px; font-weight: 640; }
+.flute-note b small { margin-left: 6px; color: var(--soft); font-size: 14px; font-weight: 520; }
+.flute-note:is([data-tone], [data-now], [aria-pressed="true"]) b small { color: inherit; }
+.flute-note :is(kbd, i) { font-style: normal; font-size: 13px; line-height: 1; }
+.flute-note .grip { flex: 1; min-height: 0; width: 100%; }
+.grip { display: block; }
+.grip :is(circle, rect) { fill: none; stroke: color-mix(in srgb, var(--text) 46%, transparent); stroke-width: 1.3; }
+.grip line { stroke: color-mix(in srgb, var(--text) 30%, transparent); stroke-width: 1; }
+.grip [data-on] :is(circle, rect) { fill: var(--c, var(--text)); stroke: var(--c, var(--text)); }
+.grip path { fill: var(--c, var(--text)); }
+.grip .grip-hard { fill: none; stroke: var(--text); stroke-width: 1.8; stroke-linecap: round; }
+.grip text { fill: var(--soft); font-size: 8.5px; font-weight: 640; text-anchor: middle; }
+.grip text[data-small] { font-size: 6.4px; }
+.grip [data-on] text { fill: #14110b; }
+.grip text[data-half] { fill: #fff; stroke: #14110b; stroke-width: 2.4; stroke-linejoin: round; paint-order: stroke; }
+.flute-chart[data-short] .flute-note { padding: 7px 2px 5px; gap: 3px; }
+.flute-chart[data-short] .flute-note b { font-size: 15px; }
+.flute-chart[data-short] .flute-note kbd { display: none; }
+.flute-figure { display: grid; gap: 12px; padding: 18px 22px 20px; border-radius: 12px; background: var(--bg); }
+.flute-figure figcaption { display: flex; align-items: baseline; gap: 14px; }
+.flute-figure b { min-width: 56px; font-size: 28px; line-height: 1.15; font-weight: 640; }
+.flute-figure span { color: var(--soft); font-size: 16px; }
+.flute-figure .grip { width: 100%; max-height: 190px; }
+.flute-air { height: 12px; border-radius: 6px; background: var(--cell); }
+.flute-air > div { display: flex; gap: 2px; height: 100%; transition: width .3s cubic-bezier(.2, .8, .3, 1); }
+/* The air moves most at the ends of each part. */
+.flute-air i { flex: 1; border-radius: 6px; background: linear-gradient(90deg, var(--home), color-mix(in srgb, var(--home) 30%, var(--cell)), var(--home)); }
+[data-instrument="flute"] .tools > * { flex: none; }
+@media (max-height: 820px), (max-width: 860px) { [data-instrument="flute"] .ruler-box { display: none; } }
+.theory-grip .grip { width: 100%; max-height: 104px; }
+.flute-key[data-hole] { border-radius: 50%; }
+@media (max-width: 860px) { .flute-note b small { display: block; margin: 1px 0 0; font-size: 12px; text-align: center; } .flute-note b { font-size: 15px; } .flute-note kbd, .theory-grip { display: none; } .flute-key em { min-width: 14px; height: 14px; padding: 0 2px; font-size: 10px; } .flute-figure { padding: 14px; } }
 
 /* Transport */
 .transport { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 72px; padding: 0 var(--pad); background: var(--raise); }

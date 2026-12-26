@@ -6,6 +6,7 @@ import type { Instrument } from "@/lib/stage";
 const ITEMS: { id: Instrument; name: string; note: string }[] = [
   { id: "piano", name: "Piano", note: "18 scales" },
   { id: "guitar", name: "Guitar", note: "18 scales on the neck" },
+  { id: "flute", name: "Flute", note: "Bansuri and concert" },
   { id: "drums", name: "Drums", note: "18 beats" },
   { id: "tabla", name: "Tabla", note: "18 taals" },
 ];

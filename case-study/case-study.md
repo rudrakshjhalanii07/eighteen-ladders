@@ -2,7 +2,7 @@
 
 **How do you teach music theory to someone who came to play?**
 
-Eighteen Ladders is a piano, an acoustic guitar and a drum kit in the browser. You can play all three from a computer keyboard, by touch or over MIDI. Behind each scale, chord progression and beat is a lesson on where it comes from and how it is built.
+Eighteen Ladders is a piano, an acoustic guitar, a flute, a drum kit and a tabla in the browser. You can play all five from a computer keyboard, by touch or over MIDI. Behind each scale, chord progression and beat is a lesson on where it comes from and how it is built.
 
 - **Role:** product, design, sound and full build
 - **Built with:** Next.js 16, React 19, Three.js, Web Audio, Web MIDI, TypeScript
@@ -31,7 +31,7 @@ That blue rung is also a button. **Raise the fourth** moves one note of the majo
 
 ![C Lydian on the piano while the band plays a D chord. The raised fourth, F sharp, is blue.](images/piano.webp)
 
-## Three colours, three instruments
+## Three colours, every instrument
 
 Every note has one of three jobs, and each job has a colour that means the same thing everywhere:
 
@@ -82,13 +82,44 @@ There are four ways to use the kit:
 
 **No recordings.** Every sound is calculated in the browser. A guitar string is a burst of noise travelling round a loop as long as the string and losing a little treble on each trip, a method called Karplus-Strong. A drum is a falling tone with the uneven overtones of a stretched skin, and a cymbal is up to a few hundred rings that die at different speeds. The same building blocks make five kits: studio, jazz, brushes, and two modelled on the drum machines of the 1980s, the 808 and the 909.
 
-**Instruments you can recognise.** The piano, guitar and kit are 3D models made in code, with no model files to download. The guitar is laid out in millimetres, with painted spruce and rosewood. All three share one canvas and sit side by side, so you can swipe between them.
+**Instruments you can recognise.** The instruments are 3D models made in code, with no model files to download. The guitar is laid out in millimetres, with painted spruce and rosewood. They share one canvas and sit side by side, so you can swipe between them.
 
 Each drum kit has its own look. The jazz kit is blond maple, the brushes come with white pearl shells, and the 808 and 909 swap the drums for pads on a rack. The drum machine above the pads lights up each step as the beat goes round.
 
 ![The 808 kit playing a trap beat: black pads with coloured rims, below a drum machine with sixteen step buttons.](images/drums-808.webp)
 
 **Theory as rules.** The app works out note names, chords, fingerings and beat descriptions instead of looking up a stored answer for each key. That is how 18 scales work in all 12 keys, and how it can describe a beat nobody has written before.
+
+## Learning a bansuri from real players
+
+The flute page opens on a bansuri, the bamboo flute of India, with a concert flute beside it. My first version was in tune but sounded synthetic. It built each note from up to six steady tones and some filtered hiss.
+
+So I compared it with real players: **Rupak Kulkarni** playing raga Durga and **Rajendra Kulkarni** playing Gorakh Kalyan, both on bansuri. For the concert flute I used a solo recording of Bach's Partita. A small script found the steady notes in each recording and measured them. Then it measured my flute in the same way.
+
+| | First version | The two bansuri players | Now |
+|---|---|---|---|
+| Overtones | the same mix for every note, perfectly steady | differ from note to note, and waver by about 3 to 5 dB | differ from note to note, and waver by about 3 to 4 dB |
+| Breath, next to the note | about 50 dB quieter | 28 to 42 dB quieter | 37 to 50 dB quieter |
+| Slide between joined notes | 45 ms | about 110 to 120 ms | about 70 ms |
+| Time for a note to speak | 45 ms | 50 to 135 ms | about 75 ms |
+
+*Typical values. The recordings also contain a tanpura and the sound of the room, so their breath figures are on the high side.*
+
+The numbers showed what was wrong:
+
+- **A real note is never still.** Its overtones rise and fall separately. In my version nothing moved.
+- **The players hold long notes almost straight.** I had given every note a constant wobble. On the concert flute the vibrato is real, but it is mostly a pulse in loudness and not in pitch.
+- **Joined notes are one sound.** Now a new note picks up the wave exactly where the last one left it, and the pitch slides across.
+
+I didn't copy every number. A slide as slow as the players' would feel late under a fast hand, so mine is quicker.
+
+The recordings were only measured. None of their sound is in the app, so the count of audio recordings is still zero.
+
+![A bansuri in D, with the half-covered first hole that gives the fourth note. The air inside glows for as long as the note is held.](images/bansuri.webp)
+
+### Breath from a keyboard
+
+A flute sounds for as long as you blow, so a note lasts for as long as its key is down, up to about one lungful of air. Hold one key and tap another, and the flute falls back to the first note each time. That is how a trill works on the real instrument.
 
 ## Decisions that shaped it
 
@@ -115,11 +146,9 @@ The kit moves above the grid, lesson stages shrink to numbers and longer rows sc
 
 ## What's next
 
-Eighteen Ladders is meant to grow into more instruments. None of these has been started yet:
+Eighteen Ladders is meant to grow into more instruments. The flute and the tabla came after the first three. Neither of these has been started yet:
 
-- **Flute.** The first instrument here that plays one note at a time and depends on breath. The open question is how to play breath from a keyboard or a phone.
-- **Tabla.** The hardest test of the idea so far. Its rhythms come from a different tradition with its own way of counting, so the lessons can't simply borrow the grid of the drum kit.
 - **DJ console.** A step from playing one part to mixing several. The beats and kits are already there to build on.
 - **Gaming console.** On the list, but its shape is still open.
 
-Each one has to meet the same bar as the first three: recognisable at a glance, made without recordings, and taught through the same five chapters wherever they fit.
+Each one has to meet the same bar as the others: recognisable at a glance, made without recordings, and taught through the same five chapters wherever they fit.

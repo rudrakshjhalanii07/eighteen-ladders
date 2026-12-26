@@ -62,7 +62,9 @@ export default function Guide({ start, scaleId, root, loop, sound, onMode, onClo
     stop();
     // Notes take the sound that is set when they are scheduled.
     audio.setSound(id);
-    perform(id, [0, 4, 7, 12].map((step, i) => ({ t: i * 0.5, midis: [home + step] })), 1.8);
+    // A flute goes no lower than middle C.
+    const low = home < 60 && (id === "bansuri" || id === "silver" || id === "wood" || id === "airy") ? home + 12 : home;
+    perform(id, [0, 4, 7, 12].map((step, i) => ({ t: i * 0.5, midis: [low + step] })), 1.8);
     audio.setSound(sound);
   }
   function hearBacking(id: Backing) {
@@ -124,6 +126,7 @@ export default function Guide({ start, scaleId, root, loop, sound, onMode, onClo
       body: <>
         <section><h3>On the keyboard</h3>{list(sounds(["piano", "vibes", "strings"]))}</section>
         <section><h3>On the guitar</h3>{list(sounds(["steel", "nylon", "muted"]))}</section>
+        <section><h3>On the flute</h3>{list(sounds(["bansuri", "silver", "wood", "airy"]))}</section>
         <section><h3>Connect MIDI</h3><p>MIDI is how electronic instruments talk to a computer. If you own a digital piano, plug it in and play the app from its keys. You don&apos;t need one. The button is in the top bar on wide screens.</p></section>
       </>,
     },

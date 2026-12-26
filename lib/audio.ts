@@ -1,9 +1,10 @@
 import { MIX, ROOM, drumSound, takesOf, type Kit } from "./drum-sounds";
 import { LANES, type Lane } from "./drums";
+import { BREATH, LUNGS, fluteNote, hall, type Blown, type FluteNote } from "./flute-sound";
 import { STROKE, STROKES, type Hand, type Stroke } from "./tabla";
 import { TABLA_MIX, TABLA_TAKES, tablaSound, type Tuning } from "./tabla-sounds";
 
-export type Sound = "piano" | "vibes" | "strings" | Pluck;
+export type Sound = "piano" | "vibes" | "strings" | Pluck | Blown;
 export type Pluck = "steel" | "nylon" | "muted";
 
 /**
@@ -15,6 +16,7 @@ const PLUCKS: Record<Pluck, { soft: number; ring: number; pick: number; edge: nu
   nylon: { soft: 0.42, ring: 4.2, pick: 0.27, edge: 0.3, level: 0.72 },
   muted: { soft: 0.5, ring: 0.5, pick: 0.09, edge: 0.45, level: 0.8 },
 };
+const isBlown = (s: Sound): s is Blown => s === "bansuri" || s === "silver" || s === "wood" || s === "airy";
 const isPluck = (s: Sound): s is Pluck => s in PLUCKS;
 
 /** Karplus-Strong: a burst of energy travels round a delay line as long as the string, losing treble each time. */
@@ -73,6 +75,17 @@ export const clock = () => performance.now() / 1000;
 
 const freq = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
 
+/** A note on the flute. It reaches the speakers in short stretches that follow each other without a seam. */
+type Breath = {
+  midi: number; at: number; note: FluteNote; gain: GainNode; low: BiquadFilterNode; done: () => void;
+  /** Someone is holding it down. */
+  held: boolean;
+  /** When it stops, or gives way to another note. Until then a new note is joined to it. */
+  until: number;
+  /** How far it has been worked out, and how many stretches are still to be heard. */
+  ready: number; live: number;
+};
+
 class AudioEngine {
   private ctx?: AudioContext;
   /** The two clocks when the audio was last known to run. */
@@ -80,6 +93,16 @@ class AudioEngine {
   private out!: GainNode;
   private master!: GainNode;
   private noise!: AudioBuffer;
+  /** What the flute is sounding. It has one voice, so a new note takes over from the old one. */
+  private blowing: Breath[] = [];
+  /** Notes of the flute that are still too far off to work out. */
+  private waiting = new Set<ReturnType<typeof setTimeout>>();
+  /** Where the flute stands: its own hall, softer than the room the piano is in. */
+  private stand!: GainNode;
+  /** Whether each note on the flute starts with the tongue, even in the middle of a breath. */
+  private tongued = false;
+  /** A slower slide than usual between joined notes, in seconds. */
+  private bend: number | null = null;
   private pending = new Set<{ gain: GainNode; at: number }>();
   private drone?: { gain: GainNode; oscs: OscillatorNode[] };
   private bed!: GainNode;
@@ -125,6 +148,9 @@ class AudioEngine {
     this.pending.clear();
     this.ringing.clear();
     this.hissing = [];
+    this.blowing = [];
+    this.waiting.forEach(clearTimeout);
+    this.waiting.clear();
     this.heads = { right: [], left: [] };
   }
 
@@ -167,6 +193,15 @@ class AudioEngine {
     const wet = ctx.createGain();
     wet.gain.value = 0.22;
     this.out.connect(reverb).connect(wet).connect(this.master);
+    this.stand = ctx.createGain();
+    this.stand.connect(this.master);
+    const far = ctx.createConvolver();
+    const space = ctx.createBuffer(2, Math.ceil(ctx.sampleRate * 2.2), ctx.sampleRate);
+    for (const side of [0, 1]) space.copyToChannel(hall(ctx.sampleRate, side), side);
+    far.buffer = space;
+    const depth = ctx.createGain();
+    depth.gain.value = 0.42;
+    this.stand.connect(far).connect(depth).connect(this.master);
     // Drums share one bus, squeezed a little together, as they would be on a mixing desk.
     this.drums = ctx.createGain();
     const glue = ctx.createDynamicsCompressor();
@@ -185,7 +220,7 @@ class AudioEngine {
     this.drumRoom.gain.value = ROOM[this.kit];
     this.drums.connect(live).connect(this.drumRoom).connect(this.master);
 
-    this.noise = ctx.createBuffer(1, ctx.sampleRate * 0.05, ctx.sampleRate);
+    this.noise = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
     const n = this.noise.getChannelData(0);
     for (let i = 0; i < n.length; i++) n[i] = Math.random() * 2 - 1;
   }
@@ -249,11 +284,15 @@ class AudioEngine {
     return osc;
   }
 
-  /** `string` is the guitar string being played, when there is one. */
-  note(midi: number, t = clock(), vel = 0.8, string?: number) {
+  /** `string` is the guitar string being played, when there is one. A flute goes on sounding while it is `held`, until `release`. */
+  note(midi: number, t = clock(), vel = 0.8, string?: number, held = false) {
     if (!this.ctx) return;
     if (isPluck(this.sound)) {
       this.string(midi, t, vel, this.sound, string);
+      return;
+    }
+    if (isBlown(this.sound)) {
+      this.blow(midi, t, vel, this.sound, held);
       return;
     }
     const at = this.at(t);
@@ -278,6 +317,110 @@ class AudioEngine {
     });
     this.partial(f * 1.0009, 0.13 * vel, 2.4, at, gain);
     this.tap(at, 900, 0.1 * vel, gain);
+  }
+
+  /** A flute has one breath: a note that starts while another sounds takes over from it. */
+  private blow(midi: number, t: number, vel: number, tone: Blown, held = false, tongued = this.tongued, bend = this.bend) {
+    // A note takes a few milliseconds to work out, so a long line is done one note at a time, shortly before each is heard.
+    const wait = t - clock() - 0.3;
+    if (wait > 0) {
+      const timer = setTimeout(() => { this.waiting.delete(timer); this.blow(midi, t, vel, tone, held, tongued, bend); }, wait * 1000 + 20);
+      this.waiting.add(timer);
+      return;
+    }
+    const ctx = this.ctx!;
+    const { sampleRate: rate } = ctx;
+    // Everything starts on a whole sample, or the stretches wouldn't meet.
+    const whole = (seconds: number) => Math.ceil(seconds * rate) / rate;
+    const at = whole(this.at(t));
+    // Notes that start together are several flutes. One that starts later takes over.
+    const before = this.blowing.filter((v) => v.at < at - 0.002);
+    const last = before.reduce<Breath | null>((m, v) => (!m || v.at >= m.at ? v : m), null);
+    const from = !tongued && last && at < last.until ? { midi: last.midi, phase: last.note.phaseAt(at - last.at), slide: bend ?? undefined } : undefined;
+
+    const breath = held ? LUNGS : BREATH;
+    const note = fluteNote(midi, vel, tone, rate, breath, from);
+    const first = note.next(0.3)!;
+    const { gain, done } = this.voice(t, this.stand);
+    const low = ctx.createBiquadFilter();
+    low.type = "lowpass";
+    low.frequency.value = 20000;
+    low.connect(gain);
+    // Working the note out took a moment. It comes in as far along as it would have been by now, or the waves wouldn't line up.
+    const start = whole(Math.max(at, ctx.currentTime + 0.006));
+    before.forEach((v) => {
+      v.gain.gain.setTargetAtTime(0, Math.max(v.at, tongued ? at - 0.06 : start), 0.012);
+      v.until = Math.min(v.until, start);
+      v.held = false;
+    });
+    // Joined notes share one wave, so as the old one fades the new one fills in for it exactly.
+    gain.gain.setValueAtTime(0, 0);
+    gain.gain.setTargetAtTime(1, start, from ? 0.012 : 0.002);
+    const entry: Breath = { midi, at, note, gain, low, done, held, until: at + breath, ready: at, live: 0 };
+    this.blowing.push(entry);
+    this.feed(entry, first, start);
+  }
+  /** Queues one stretch of a flute note, and sees to it that the next is ready well before this one ends. */
+  private feed(v: Breath, data: Float32Array<ArrayBuffer>, start = v.ready) {
+    const ctx = this.ctx!;
+    const buffer = ctx.createBuffer(1, data.length, ctx.sampleRate);
+    buffer.copyToChannel(data, 0);
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.connect(v.low);
+    src.onended = () => {
+      if (--v.live) return;
+      v.done();
+      this.blowing = this.blowing.filter((o) => o !== v);
+    };
+    src.start(start, start - v.ready);
+    v.live++;
+    v.ready += data.length / ctx.sampleRate;
+    const more = () => {
+      const now = ctx.currentTime;
+      // Nobody hears the rest of a note that has given way, and one that ran dry can't be picked up again.
+      if (!this.blowing.includes(v) || v.ready > v.until + 0.5 || v.ready < now) return;
+      if (v.ready - now > 1.2) { setTimeout(more, 250); return; }
+      const next = v.note.next(0.4);
+      if (next) this.feed(v, next);
+    };
+    setTimeout(more, 0);
+  }
+  /** Lets go of the note that is held on the flute, once it has sounded for at least `least` seconds. */
+  release(least = 0.22) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    this.blowing.filter((v) => v.held).forEach((v) => {
+      const end = Math.max(now, v.at + least);
+      v.held = false;
+      if (end > v.until) return;
+      // As the breath gives out, the note loses its brightness first.
+      v.gain.gain.setTargetAtTime(0, end, 0.06);
+      v.low.frequency.setTargetAtTime(freq(v.midi) * 1.3, end, 0.05);
+      v.until = end + 0.05;
+    });
+  }
+  /** Breath over a fingering that gives no clear note. */
+  puff() {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const at = this.at(clock());
+    this.blowing.forEach((v) => v.gain.gain.setTargetAtTime(0, at, 0.03));
+    this.blowing = [];
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    src.loop = true;
+    const band = ctx.createBiquadFilter();
+    band.type = "bandpass";
+    band.frequency.value = 950;
+    band.Q.value = 1.2;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(0.09, at + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + 0.42);
+    src.connect(band).connect(g).connect(this.stand);
+    src.start(at);
+    src.stop(at + 0.45);
   }
 
   private string(midi: number, t: number, vel: number, tone: Pluck, string?: number) {
@@ -492,6 +635,10 @@ class AudioEngine {
   cancel() {
     const now = clock();
     this.pending.forEach((v) => { if (v.at > now) { v.gain.gain.cancelScheduledValues(0); v.gain.gain.value = 0; } });
+    this.waiting.forEach(clearTimeout);
+    this.waiting.clear();
+    // A note that never sounded can't be slurred from.
+    if (this.ctx) this.blowing = this.blowing.filter((v) => v.at <= this.ctx!.currentTime);
   }
 
   setDrone(midi: number | null) {
@@ -523,6 +670,8 @@ class AudioEngine {
     this.drone = { gain, oscs };
   }
 
+  setBend(seconds: number | null) { this.bend = seconds; }
+  setTongued(on: boolean) { this.tongued = on; }
   setSound(sound: Sound) { this.sound = sound; }
   setVolume(v: number) {
     this.volume = v;

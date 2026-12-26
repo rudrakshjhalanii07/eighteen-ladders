@@ -19,6 +19,10 @@ export const SOUND_WORDS: Record<Sound, Meaning> = {
   strings: { name: "Strings", line: "Strings: violins and cellos played with a bow. Notes hold instead of fading.", more: "Violins and cellos played with a bow. Notes hold instead of fading, so they blend into each other." },
   steel: { name: "Steel", line: "Steel: the metal strings of most acoustic guitars. Bright, and they ring for a long time.", more: "The metal strings of most acoustic guitars. Bright, and they ring for a long time." },
   nylon: { name: "Nylon", line: "Nylon: the soft strings of a classical guitar. Warmer and rounder than steel.", more: "The soft strings of a classical guitar. Warmer and rounder than steel, and they fade sooner." },
+  bansuri: { name: "Bansuri", line: "Bansuri: the bamboo flute of India. Breathy and warm, and its notes slide into each other.", more: "The bamboo flute of India, with six holes and no keys. Breathy and warm. Bare fingers let its notes slide into each other." },
+  silver: { name: "Silver", line: "Silver: the modern concert flute. Clear and singing, with a gentle vibrato.", more: "The modern concert flute. Clear and singing, with a gentle vibrato that arrives once the note has settled." },
+  wood: { name: "Wood", line: "Wood: the same keys on a wooden tube, as in older orchestras. Darker and rounder.", more: "The same keys on a tube of dark African blackwood, the way many were built before silver took over. Darker and rounder, with less vibrato." },
+  airy: { name: "Airy", line: "Airy: a wider stream of breath, as jazz and film players use.", more: "The player lets more breath past the edge, so you hear air around the note. Common in jazz and film music." },
   muted: { name: "Muted", line: "Muted: the hand rests on the strings, so each note is a short thud instead of a ring.", more: "The side of the hand rests on the strings, so each note is a short thud instead of a ring. Good for hearing rhythm." },
 };
 

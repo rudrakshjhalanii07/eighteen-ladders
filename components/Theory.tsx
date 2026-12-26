@@ -3,8 +3,10 @@
 import { useRef, useState } from "react";
 import { CHORD_TYPES, LESSONS, type Custom } from "@/lib/lessons";
 import { FAMILIES, SCALES, chordsOf, intervalName, notesOf, plainName, prettyDegree, scaleById, semitone, spell, spellOn, stepName, stepSizes, type Scale } from "@/lib/scales";
+import { blownHard, fluteHome, gripOf } from "@/lib/flute";
 import { TUNING, guitarHome, midiAt, pathOf, shapeFor } from "@/lib/guitar";
 import { listOf, wrap } from "@/lib/harmony";
+import Grip from "./Grip";
 import { KEYS, LessonDialog, PlayButton, usePlayer, type Event } from "./lesson";
 
 type Chapter = "origin" | "build" | "formula" | "variations" | "moves";
@@ -41,10 +43,14 @@ function slides(from: Rungs, to: Rungs) {
   return { pairs, fresh, gone: gone.filter((s) => !pairs.has(s)) };
 }
 
-export default function Theory({ start, root: startRoot, neck, onPlay, onClose }: {
+export default function Theory({ start, root: startRoot, neck, flute, bansuri, onPlay, onClose }: {
   start: string; root: number;
   /** The guitar string that home is on, when the lesson was opened from the guitar. Its neck then takes the place of the ladder. */
   neck?: number;
+  /** The octave of the flute that home is in, when it was opened from there. Fingerings then follow the ladder. */
+  flute?: number;
+  /** Whether that flute is a bansuri. */
+  bansuri?: boolean;
   onPlay: (id: string, root: number) => void; onClose: () => void;
 }) {
   const [id, setId] = useState(start);
@@ -61,7 +67,7 @@ export default function Theory({ start, root: startRoot, neck, onPlay, onClose }
   const scale = scaleById(id);
   const lesson = LESSONS[id];
   const guitar = neck !== undefined;
-  const home = guitar ? guitarHome(root, neck) : root >= 5 ? 48 + root : 60 + root;
+  const home = guitar ? guitarHome(root, neck) : flute !== undefined ? fluteHome(root, flute) : root >= 5 ? 48 + root : 60 + root;
   /** A place on the neck for every half step from home to home, all within reach of one hand. */
   const spots = guitar ? pathOf(Array.from({ length: 13 }, (_, s) => home + s), neck) : [];
   const held = spots.filter((s) => s.fret).map((s) => s.fret);
@@ -250,6 +256,7 @@ export default function Theory({ start, root: startRoot, neck, onPlay, onClose }
               );
             })}
           </div>
+          {flute !== undefined && <div className="theory-grip"><Grip flat holes={bansuri} hard={bansuri && blownHard(home + (lit[0] ?? 0), home)} keys={gripOf(home + (lit[0] ?? 0), bansuri ? home : undefined)} kind="home" label="Fingering of the note that is sounding" /></div>}
           <p className="theory-key"><span data-kind="home">Home</span><span data-kind="signature">{chapter === "origin" || chapter === "formula" || (chapter !== "build" && !moved) ? "What gives it its sound" : "What changed"}</span>{guitar && <span data-kind="again">Same notes elsewhere</span>}</p>
         </section>
 

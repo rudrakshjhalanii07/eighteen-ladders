@@ -5,7 +5,7 @@ import { intervalName, plainName, prettyDegree, stepName, type Note } from "@/li
  * tall as its pitch. It follows only what the player does, never automatic playback.
  * A note between two steps is outside the scale, so it gets a tag of its own at that height.
  */
-export default function Ruler({ notes, reached, onPlay }: { notes: Note[]; reached: number | null; onPlay: (midi: number) => void }) {
+export default function Ruler({ notes, reached, onPlay }: { notes: Note[]; reached: number | null; /** `pointer` is the finger or mouse that holds the note down. */ onPlay: (midi: number, pointer?: number) => void }) {
   const home = notes[0].midi;
   return (
     <div className="ruler-box">
@@ -23,8 +23,8 @@ export default function Ruler({ notes, reached, onPlay }: { notes: Note[]; reach
               data-state={state}
               data-kind={n.kind}
               aria-label={`Play ${n.name}, ${intervalName(n.degree).toLowerCase()}`}
-              onPointerDown={(e) => { e.currentTarget.releasePointerCapture(e.pointerId); onPlay(n.midi); }}
-              onPointerEnter={(e) => { if (e.buttons) onPlay(n.midi); }}
+              onPointerDown={(e) => { e.currentTarget.releasePointerCapture(e.pointerId); onPlay(n.midi, e.pointerId); }}
+              onPointerEnter={(e) => { if (e.buttons) onPlay(n.midi, e.pointerId); }}
               onClick={(e) => { if (e.detail === 0) onPlay(n.midi); }}
             >
               <b>{n.name}</b>

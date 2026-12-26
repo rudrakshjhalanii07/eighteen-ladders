@@ -6,6 +6,7 @@ import { FRETS, HOME_STRINGS, SPOTS, TUNING, guitarHome, midiAt, nearest, pathOf
 import { BACKING_WORDS, MODE_WORDS, SOUND_WORDS, TEMPO_LINE, fold, playBacking, type Backing, type Mode } from "@/lib/controls";
 import { DROPS, Juggle, ballsAfter, waiting, type BallView } from "@/lib/juggle";
 import { chordFingers, neckFingers, scaleFingers, type Hand } from "@/lib/fingering";
+import { chartCentres, chartWeights, fluteHome, gripOf, noteOfGrip, type FluteKey } from "@/lib/flute";
 import { HIGH, LOW, isBlack, touchPoint } from "@/lib/keys";
 import { beatById } from "@/lib/beats";
 import { DRUM_MODES, machine, useDrums } from "@/lib/drum-machine";
@@ -31,6 +32,8 @@ import Logo from "./Logo";
 import Progressions from "./Progressions";
 import Ruler from "./Ruler";
 import Splash from "./Splash";
+import FluteDeck, { type Column } from "./FluteDeck";
+import FluteGuide from "./FluteGuide";
 import Guide, { type GuidePage } from "./Guide";
 import Theory from "./Theory";
 import BeatTheory from "./BeatTheory";
@@ -47,7 +50,7 @@ const MODES: { id: Mode; name: string }[] = [
 /** Glyphs show how each sound fades, and how each accompaniment fills a bar. */
 /** The instruments that play scales. The drums and the tabla run on machines of their own. */
 type Pitched = Exclude<Instrument, "drums" | "tabla">;
-const isPitched = (i: Instrument): i is Pitched => i === "piano" || i === "guitar";
+const isPitched = (i: Instrument): i is Pitched => i === "piano" || i === "guitar" || i === "flute";
 const SOUNDS: Record<Pitched, { id: Sound; name: string; levels: number[] }[]> = { piano: [
   { id: "piano", name: "Piano", levels: [1, 0.72, 0.52, 0.4, 0.3, 0.24, 0.2, 0.2] },
   { id: "vibes", name: "Vibraphone", levels: [1, 0.8, 0.9, 0.68, 0.76, 0.54, 0.6, 0.4] },
@@ -56,8 +59,16 @@ const SOUNDS: Record<Pitched, { id: Sound; name: string; levels: number[] }[]> =
   { id: "steel", name: "Steel", levels: [1, 0.86, 0.74, 0.62, 0.52, 0.44, 0.36, 0.3] },
   { id: "nylon", name: "Nylon", levels: [0.9, 0.64, 0.46, 0.34, 0.26, 0.2, 0.2, 0.2] },
   { id: "muted", name: "Muted", levels: [1, 0.35, 0.2, 0, 0, 0, 0, 0] },
+], flute: [
+  { id: "bansuri", name: "Bansuri", levels: [0.7, 0.8, 0.9, 1, 0.8, 1, 0.8, 0.5] },
+  { id: "silver", name: "Silver", levels: [0.5, 0.9, 1, 0.86, 1, 0.86, 1, 0.5] },
+  { id: "wood", name: "Wood", levels: [0.4, 0.75, 0.9, 0.84, 0.9, 0.84, 0.8, 0.4] },
+  { id: "airy", name: "Airy", levels: [1, 0.5, 0.7, 0.6, 0.75, 0.55, 0.7, 0.6] },
 ] };
-const PAGES: Instrument[] = ["piano", "guitar", "drums", "tabla"];
+const PAGES: Instrument[] = ["piano", "guitar", "flute", "drums", "tabla"];
+const OCTAVES = [{ id: "0", name: "Low octave" }, { id: "1", name: "High octave" }];
+/** A bansuri doesn't change octave so much as it is swapped for one of another size. */
+const SIZES = [{ id: "0", name: "Bass flute" }, { id: "1", name: "Small flute" }];
 const ROOT_STRINGS = [{ id: "0", name: "Home on 6th" }, { id: "1", name: "5th" }, { id: "2", name: "4th" }];
 /** When each string of a strum sounds, in seconds: an unhurried roll that eases into the last note. */
 const strum = (i: number) => i * 0.12 + i * i * 0.006;
@@ -67,6 +78,8 @@ const BACKINGS: { id: Backing; name: string; levels: number[] }[] = [
   { id: "drone", name: "Drone", levels: [0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4] },
   { id: "click", name: "Click", levels: [1, 0, 0.6, 0, 0.6, 0, 0.6, 0] },
 ];
+/** The same condition as in globals.css. */
+const SHORT_FLUTE = "(max-height: 820px), (max-width: 860px)";
 const DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "\\"];
 const LETTERS = ["a", "s", "d", "f", "j", "k", "l", ";"];
 const CHROMATIC = scaleById("chromatic");
@@ -139,12 +152,16 @@ export default function Game() {
   const wanted = useRef<Instrument>("piano");
   /** The guitar string that home is played on. */
   const [homeString, setHomeString] = useState(HOME_STRINGS[1]);
+  /** The octave of the flute that home is in: 0 is low, 1 is high. */
+  const [octave, setOctave] = useState(0);
+  /** Keys the player has set by hand on the flute, in place of a fingering from the chart. */
+  const [loose, setLoose] = useState<FluteKey[] | null>(null);
   /** Whether the neck shows the whole scale, or only the fingering being learned. */
   const [allNotes, setAllNotes] = useState(false);
   /** Whether finger numbers are shown, and for which hand on the keyboard. */
   const [fingers, setFingers] = useState(true);
   const [hand, setHand] = useState<Hand>("right");
-  const [sounds, setSounds] = useState<Record<Pitched, Sound>>({ piano: "piano", guitar: "steel" });
+  const [sounds, setSounds] = useState<Record<Pitched, Sound>>({ piano: "piano", guitar: "steel", flute: "bansuri" });
   const [volume, setVolume] = useState(80);
   const [bpm, setBpm] = useState(76);
   const [backing, setBacking] = useState<Backing>("chords");
@@ -156,6 +173,8 @@ export default function Game() {
   const [held, setHeld] = useState(false);
   const [pulse, setPulse] = useState(0);
   const [struck, setStruck] = useState<number | null>(null);
+  /** What is held down on the flute, oldest first. The newest is the one that sounds. */
+  const holding = useRef<{ by: string; midi: number }[]>([]);
   /** The last note the player touched. It stays marked, with its name, until something else is played. */
   const [touched, setTouched] = useState<{ midi: number; spot?: Spot } | null>(null);
   /** The place on the neck that says its octave and fret in a small box: the one under the mouse, or the last one played by touch or keys. */
@@ -167,9 +186,9 @@ export default function Game() {
   const [verdict, setVerdict] = useState<"right" | "wrong" | null>(null);
   const [hint, setHint] = useState(false);
   const [quiz, setQuiz] = useState<Quiz | null>(null);
-  const [rects, setRects] = useState<Layout>({ piano: [], guitar: [], drums: [], tabla: [] });
+  const [rects, setRects] = useState<Layout>({ piano: [], guitar: [], flute: [], drums: [], tabla: [] });
   /** Which lesson, or page of the guide to the controls, is open over the page. */
-  const [learning, setLearning] = useState<"scale" | "chords" | GuidePage | null>(null);
+  const [learning, setLearning] = useState<"scale" | "chords" | "flute" | GuidePage | null>(null);
   /** The same for the drums. */
   const [drumming, setDrumming] = useState<DrumLearning | null>(null);
   const drums = useDrums();
@@ -199,12 +218,15 @@ export default function Game() {
   const hidden = mode === "ear" && !!quiz && !quiz.guess;
   const scale = scaleById(hidden && quiz ? quiz.answer : scaleId);
   const guitar = instrument === "guitar";
+  const flute = instrument === "flute";
   const onDrums = instrument === "drums";
   const onTabla = instrument === "tabla";
   /** Rhythm instead of scales: none of the notes, keys or chords apply. */
   const onRhythm = onDrums || onTabla;
-  /** The octave in play, which on the guitar depends on the string it starts from. */
-  const homeOf = (pc: number, on = instrument, string = homeString) => (on === "guitar" ? guitarHome(pc, string) : homeMidi(pc));
+  /** Where home was put: a string of the guitar, or an octave of the flute. */
+  const seatOf = (on: Instrument) => (on === "flute" ? octave : homeString);
+  /** The octave in play, which depends on that seat. */
+  const homeOf = (pc: number, on = instrument, seat = seatOf(on)) => (on === "guitar" ? guitarHome(pc, seat) : on === "flute" ? fluteHome(pc, seat) : homeMidi(pc));
   const home = homeOf(root);
   const notes = useMemo(() => notesOf(scale, root, home), [scale, root, home]);
   const chords = useMemo(() => chordsOf(scale, root), [scale, root]);
@@ -275,6 +297,17 @@ export default function Game() {
     [root, notes, hidden, mode, verdict, picked],
   );
 
+  /** The note the flute is fingered for. At rest the hands wait on home. */
+  const blown = struck ?? home;
+  /** The Sa of the bansuri, if that is the flute in hand. Home always sits under the same three fingers. */
+  const sa = sounds.flute === "bansuri" ? fluteHome(root, octave) : undefined;
+  const gripped = useMemo(() => loose ?? gripOf(blown, sa), [loose, blown, sa]);
+  const chartNarrow = (rects.flute.at(-1)?.width ?? 1000) < 700;
+  const weightsOf = (s: Scale) => {
+    const own = new Set(notesOf(s, 0, 0).map((n) => n.midi));
+    return chartWeights(Array.from({ length: 13 }, (_, i) => own.has(i)), free, chartNarrow);
+  };
+
   // Stage and transport ---------------------------------------------------
 
   function finish(g: Juggle) {
@@ -294,6 +327,7 @@ export default function Game() {
       if (hidden) continue;
       stage.current?.strike(midi, spot);
       setStruck(midi);
+      setLoose(null);
     }
     const g = game.current;
     // Before a run and after it, a ball waits over the note that comes first.
@@ -379,17 +413,29 @@ export default function Game() {
       // Out of sight behind the drums it has no height to measure.
       if (!box.offsetHeight) return;
       // Only the full layout counts, so the instrument doesn't jump when a run hides the bar.
-      if (box.querySelector(".ruler")) stage.current?.setReserve(box.offsetHeight + 22);
+      const ruler = box.querySelector<HTMLElement>(".ruler-box");
+      if (!ruler) return;
+      // Where height is short the flute goes without the staircase, because its chart shows the same notes.
+      const short = window.matchMedia(SHORT_FLUTE).matches;
+      if (flute) stage.current?.setFluteReserve(box.offsetHeight + 8);
+      else stage.current?.setFluteReserve(box.offsetHeight + 8 - (short ? ruler.offsetHeight + 10 : 0));
+      if (!flute || !short) stage.current?.setReserve(box.offsetHeight + 22);
     });
     watch.observe(box);
     return () => watch.disconnect();
-  }, [ready]);
+  }, [ready, flute]);
   useEffect(() => {
     if (ready) stage.current?.setChord(view);
   }, [view, ready]);
   useEffect(() => {
     if (ready) stage.current?.setFingered([...keyFingers.keys()]);
   }, [keyFingers, ready]);
+  useEffect(() => {
+    if (ready && flute) stage.current?.setGrip(gripped, loose && struck === null ? null : blown);
+  }, [gripped, loose, struck, blown, flute, ready]);
+  useEffect(() => {
+    if (ready) stage.current?.setFluteBody(sounds.flute === "bansuri" || sounds.flute === "wood" ? sounds.flute : "silver", fluteHome(root, octave));
+  }, [sounds.flute, root, octave, ready]);
   useEffect(() => {
     if (ready) stage.current?.setTouched(touched?.spot ?? null);
   }, [touched, ready]);
@@ -420,7 +466,7 @@ export default function Game() {
   /** Where a pitch is played on the neck: in the current fingering if it's there, otherwise close by. */
   const spotFor = (midi: number) => (guitar ? path.find((s) => midiAt(s) === midi) ?? nearest(midi, path[0].fret) : undefined);
 
-  function playScale(s: Scale, pc = root, down = true, on = instrument, string = homeString) {
+  function playScale(s: Scale, pc = root, down = true, on = instrument, string = seatOf(on)) {
     audio.wake();
     dismiss();
     setStruck(null);
@@ -436,16 +482,21 @@ export default function Game() {
     tour.current.forEach(({ midi, t, spot }) => audio.note(midi, t, 0.72, spot?.string));
   }
 
-  function press(midi: number, vel = 0.85, slide = false, spot = spotFor(midi)) {
+  /** `by` names the key or finger that holds the note down. Only the flute can hold one: without a name it lasts one short breath. */
+  function press(midi: number, vel = 0.85, slide = false, spot = spotFor(midi), by?: string) {
     if (run.phase === "paused") return;
     const now = clock();
     audio.wake();
     if (tour.current.length) quiet();
     setReached(midi === home + 12 ? 12 : (midi - home + 48) % 12);
-    audio.note(midi, now, vel, spot?.string);
+    const lasting = flute && !!by;
+    if (flute) holding.current = [...holding.current.filter((h) => h.by !== by), ...(by ? [{ by, midi }] : [])];
+    audio.note(midi, now, vel, spot?.string, lasting);
     stage.current?.strike(midi, spot);
+    stage.current?.holdFlute(lasting);
     setStruck(midi);
     // In Build a press marks the note itself, and in a run the balls lead the eye.
+    setLoose(null);
     setTouched(live || (mode === "build" && free) ? null : { midi, spot });
     setTag((t) => (!spot ? null : t?.hover && spotIndex(t.spot) === spotIndex(spot) ? t : { spot, hover: false }));
     const step = (midi - home + 48) % 12;
@@ -465,14 +516,70 @@ export default function Game() {
     }
   }
 
+  /** A key or finger came up. If another is still down the flute falls back to that note, as in a trill. */
+  function letGo(by: string) {
+    const all = holding.current;
+    if (!all.some((h) => h.by === by)) return;
+    holding.current = all.filter((h) => h.by !== by);
+    if (all.at(-1)?.by !== by) return;
+    const under = holding.current.at(-1);
+    if (!under) {
+      // A hole that was only tapped is left to sound for a moment, so its note can be heard.
+      audio.release(by.startsWith("hole") ? 0.8 : undefined);
+      stage.current?.holdFlute(false);
+      return;
+    }
+    audio.note(under.midi, clock(), 0.75, undefined, true);
+    if (learning) return;
+    stage.current?.strike(under.midi);
+    setStruck(under.midi);
+    setLoose(null);
+    if (touched) setTouched({ midi: under.midi });
+  }
+  /** Nothing is held any more, for example because the window lost the keyboard. */
+  function letAllGo() {
+    if (!holding.current.length) return;
+    holding.current = [];
+    audio.release();
+    stage.current?.holdFlute(false);
+  }
+
+  /** Puts one finger down on the flute, or lifts it, and blows. */
+  function pressKey(key: FluteKey, pointer?: number) {
+    if (run.phase === "paused") return;
+    // The right little finger can only be in one place.
+    const little: FluteKey[] = ["eb", "cs", "c"];
+    const half = `${key}-half` as FluteKey;
+    // A bare hole goes from covered to half covered to open. A key is only up or down.
+    const keys = sa !== undefined ? (gripped.includes(key) ? gripped.map((k) => (k === key ? half : k)) : gripped.includes(half) ? gripped.filter((k) => k !== half) : [...gripped, key])
+      : gripped.includes(key) ? gripped.filter((k) => k !== key) : [...gripped.filter((k) => !(little.includes(key) && little.includes(k))), key];
+    const midi = noteOfGrip(keys, blown, sa);
+    if (midi !== null) {
+      setTold(null);
+      press(midi, 0.8, true, undefined, pointer === undefined ? undefined : `hole${pointer}`);
+    } else {
+      audio.wake();
+      quiet();
+      audio.puff();
+      holding.current = [];
+      stage.current?.holdFlute(false);
+      setStruck(null);
+      setTouched(null);
+      setTold({ line: sa !== undefined ? "Only air. The bansuri needs its holes covered from the top down, without a gap. Tap a hole to cover it, again to half cover it, and once more to open it." : "Only air. These keys don't make a clear note together yet, so move another finger, or tap a note below to see its fingering." });
+    }
+    setLoose(keys);
+  }
+
   /** Where a chord is played on the instrument in view, lowest note first. */
   function placesOf(pcs: number[]): { midi: number; spot?: Spot }[] {
     if (guitar) return shapeOf(pcs).map((spot) => ({ midi: midiAt(spot), spot }));
-    const low = cropped ? homeMidi(root) : fold(pcs[0], LOW);
+    const low = flute ? home : cropped ? homeMidi(root) : fold(pcs[0], LOW);
     return pcs.map((pc) => ({ midi: fold(pc, low) })).sort((x, y) => x.midi - y.midi);
   }
   /** Sounds a chord: together on the keyboard, strummed on the guitar, or one note at a time. */
-  function playChord(pcs: number[], apart = false) {
+  function playChord(pcs: number[], slowly = false) {
+    // A flute has one voice, so its chords always come note by note.
+    const apart = slowly || flute;
     audio.wake();
     quiet();
     setStruck(null);
@@ -480,7 +587,7 @@ export default function Game() {
     setTag(null);
     const rolled = guitar && !apart;
     const start = clock() + (apart || rolled ? 0.05 : 0);
-    const line = placesOf(pcs).map((n, i) => ({ ...n, t: start + (apart ? i * 0.55 : rolled ? strum(i) : 0) }));
+    const line = placesOf(pcs).map((n, i) => ({ ...n, t: start + (apart ? i * (slowly ? 0.55 : 0.32) : rolled ? strum(i) : 0) }));
     // A lighter touch is also a warmer one. The top note sings out a little.
     line.forEach(({ midi, t, spot }, i) => audio.note(midi, t, rolled ? (i === line.length - 1 ? 0.54 : 0.46) : 0.62, spot?.string));
     tour.current = line;
@@ -501,7 +608,7 @@ export default function Game() {
   function tapPage(e: React.MouseEvent) {
     const from = emptyPress.current;
     emptyPress.current = null;
-    if ((studied || touched) && from && isEmpty(e.target) && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 8) dismiss();
+    if ((studied || touched || loose) && from && isEmpty(e.target) && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 8) dismiss();
   }
   /** Back to the scale. */
   function dismiss() {
@@ -510,6 +617,7 @@ export default function Game() {
     setTouched(null);
     setTag(null);
     setStruck(null);
+    setLoose(null);
     setReached(null);
     setPinned(null);
     setHeld(false);
@@ -565,13 +673,18 @@ export default function Game() {
     setRun(NO_RUN);
   }
   /** Where the balls land for each note of a scale. */
-  function landings(s: Scale, pc: number, on = instrument, string = homeString) {
+  function landings(s: Scale, pc: number, on = instrument, string = seatOf(on)) {
     const midis = notesOf(s, pc, homeOf(pc, on, string)).map((n) => n.midi);
     const st = stage.current;
+    if (on === "flute" && st) {
+      const centres = chartCentres(weightsOf(s));
+      return midis.map((m) => st.chartPoint(centres[m - midis[0]]));
+    }
     return on === "guitar" && st ? pathOf(midis, string).map((spot) => st.spotPoint(spot)) : midis.map(touchPoint);
   }
   /** Where the first ball of a run lands. */
   function firstLanding() {
+    if (flute && stage.current) return stage.current.chartPoint(chartCentres(weightsOf(scale))[0]);
     return guitar && stage.current ? stage.current.spotPoint(path[0]) : touchPoint(home);
   }
   function startJuggle() {
@@ -638,6 +751,8 @@ export default function Game() {
       if (next === "drums") audio.prepareKit(); else audio.prepareTabla();
     }
     setInstrument(next);
+    setLoose(null);
+    setTold(null);
     setTouched(null);
     setTag(null);
     setStruck(null);
@@ -651,6 +766,12 @@ export default function Game() {
     setReached(null);
     if (game.current && live) game.current.retune(landings(scale, root, "guitar", string));
     else if (!rolling && !hidden && mode !== "build") playScale(scale, root, false, "guitar", string);
+  }
+  function changeOctave(next: number) {
+    dismiss();
+    setOctave(next);
+    if (game.current && live) game.current.retune(landings(scale, root, "flute", next));
+    else if (!rolling && !hidden && mode !== "build") playScale(scale, root, false, "flute", next);
   }
   useSwipe(
     deck,
@@ -720,7 +841,13 @@ export default function Game() {
     if (run.phase === "running") pause();
     else if (rolling) hold();
     quiet();
+    // The lesson on chords needs an instrument that can play several notes at once.
+    if (flute && about === "chords") audio.setSound("piano");
     setLearning(about);
+  }
+  function closeLesson() {
+    if (isPitched(instrument)) audio.setSound(sounds[instrument]);
+    setLearning(null);
   }
   /** Opens a lesson or the guide of the drums, with the beat stopped. */
   function study(about: DrumLearning) {
@@ -777,7 +904,7 @@ export default function Game() {
     let i = DIGITS.indexOf(key);
     if (i < 0 && playable.length <= 8) i = LETTERS.indexOf(key);
     if (i >= 0) {
-      if (playable[i]) { e.preventDefault(); press(playable[i].midi); }
+      if (playable[i]) { e.preventDefault(); press(playable[i].midi, undefined, undefined, undefined, `key ${e.code || key}`); }
     } else if (key === " ") {
       // Space always belongs to the transport, even when a button was clicked last.
       e.preventDefault();
@@ -787,10 +914,21 @@ export default function Game() {
     else if (key === "enter" && !(e.target instanceof Element && e.target.closest("button, [role=button]"))) playScale(scale);
     else if (key === "escape") { dismiss(); if (live) { stopRolling(); endRun(); } else stopRolling(); }
   });
-  const onKeyUp = useEffectEvent((e: KeyboardEvent) => { if (e.key === " " && !learning && !drumming && !speaking) e.preventDefault(); });
-  const onHide = useEffectEvent(() => { if (document.hidden && onDrums) machine.stop(); if (document.hidden && onTabla) tabla.stop(); if (document.hidden && rolling) { if (run.phase === "running") pause(); else hold(); } });
+  const onKeyUp = useEffectEvent((e: KeyboardEvent) => {
+    letGo(`key ${e.code || e.key.toLowerCase()}`);
+    // macOS never reports the other keys coming up while Command is down.
+    if (e.key === "Meta") letAllGo();
+    if (e.key === " " && !learning && !drumming && !speaking) e.preventDefault();
+  });
+  const onPointerEnd = useEffectEvent((e: PointerEvent) => { letGo(`tap ${e.pointerId}`); letGo(`hole${e.pointerId}`); });
+  const onBlur = useEffectEvent(() => letAllGo());
+  const onHide = useEffectEvent(() => { if (document.hidden) letAllGo(); if (document.hidden && onDrums) machine.stop(); if (document.hidden && onTabla) tabla.stop(); if (document.hidden && rolling) { if (run.phase === "running") pause(); else hold(); } });
   const onMidi = useEffectEvent((data: Uint8Array | null) => {
-    if (!data || (data[0] & 0xf0) !== 0x90 || !data[2]) return;
+    if (!data) return;
+    const kind = data[0] & 0xf0;
+    // Many keyboards send a note of no strength in place of a note off.
+    if (kind === 0x80 || (kind === 0x90 && !data[2])) { letGo(`midi ${data[1]}`); return; }
+    if (kind !== 0x90) return;
     const vel = 0.35 + (data[2] / 127) * 0.65;
     if (onDrums) {
       const lane = laneOfMidi(data[1]);
@@ -803,8 +941,11 @@ export default function Game() {
       return;
     }
     // Over the theory dialog a MIDI keyboard only sounds: the game behind it is waiting.
-    if (learning) audio.note(data[1], clock(), vel);
-    else press(data[1], vel);
+    const by = `midi ${data[1]}`;
+    if (learning) {
+      if (flute) holding.current = [...holding.current.filter((h) => h.by !== by), { by, midi: data[1] }];
+      audio.note(data[1], clock(), vel, undefined, flute);
+    } else press(data[1], vel, undefined, undefined, by);
   });
   const [midiAccess, setMidiAccess] = useState<MIDIAccess | null>(null);
 
@@ -816,9 +957,15 @@ export default function Game() {
     window.addEventListener("keyup", up);
     document.addEventListener("visibilitychange", hide);
     // A finger going down is not yet permission to play sound. The browser gives it when the finger lifts.
-    const lift = () => audio.wake();
+    const lift = (e: PointerEvent) => { audio.wake(); onPointerEnd(e); };
+    const lost = (e: PointerEvent) => onPointerEnd(e);
+    const blur = () => onBlur();
+    window.addEventListener("pointercancel", lost, true);
+    window.addEventListener("blur", blur);
     window.addEventListener("pointerup", lift, true);
     return () => {
+      window.removeEventListener("pointercancel", lost, true);
+      window.removeEventListener("blur", blur);
       window.removeEventListener("pointerup", lift, true);
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
@@ -865,7 +1012,7 @@ export default function Game() {
   let title = full;
   let text = scale.about;
   if (mode === "juggle") {
-    if (run.phase === "ready") text = `Press Start juggling, then play each ${guitar ? "fret" : "key"} as the ball lands on it. More balls join as you go, but only one lands at a time. ${DROPS} drops end the run.`;
+    if (run.phase === "ready") text = `Press Start juggling, then play each ${flute ? "note of the chart" : guitar ? "fret" : "key"} as the ball lands on it. More balls join as you go, but only one lands at a time. ${DROPS} drops end the run.`;
     if (live) text = `${run.phase === "paused" ? "Paused" : run.pattern} in ${full}`;
     if (run.phase === "running" && ballsAfter(run.catches) > 1) text += `. ${ballsAfter(run.catches)} balls, but they land one at a time: play the coloured one next.`;
     if (live) title = `${run.catches}`;
@@ -876,7 +1023,7 @@ export default function Game() {
     }
   }
   if (mode === "build") {
-    text = hint ? `Steps from home: ${stepSizes(scale).map(stepName).join(", ")}.` : `Mark the ${scale.degrees.length} notes of this scale on the ${guitar ? "neck" : "keyboard"}. Home is already set.`;
+    text = hint ? `Steps from home: ${stepSizes(scale).map(stepName).join(", ")}.` : `Mark the ${scale.degrees.length} notes of this scale on the ${flute ? "chart" : guitar ? "neck" : "keyboard"}. Home is already set.`;
     if (verdict === "wrong") {
       const want = notes.slice(0, -1).map((n) => n.midi - home);
       const extra = picked.filter((s) => !want.includes(s)).length;
@@ -902,6 +1049,8 @@ export default function Game() {
     }
   }
 
+  if (studied && flute) text = `A flute plays one note at a time, so its chords are broken up into single notes. ${text}`;
+
   // The score and its pattern stay in view during a run.
   if (told && !live) text = told.line;
 
@@ -915,7 +1064,7 @@ export default function Game() {
     legend.push({ kind: "plain", name: "Other notes", notes: called("plain").length > 7 ? [] : called("plain"), about: "the rest of the scale" });
   }
 
-  const thumb = { kind: "finger", name: guitar ? "Index" : "Thumb", notes: [], about: "" };
+  const thumb = { kind: "finger", name: guitar || flute ? "Index" : "Thumb", notes: [], about: "" };
   if (fingers && !free && !studied) {
     legend[legend.length - 1].about = "";
     legend.push(thumb);
@@ -942,6 +1091,28 @@ export default function Game() {
         : `The fourth note moved back down, from ${high} to ${low}. It leans on the third again, so the music feels settled. This is major.`,
     });
   }
+
+  /** The chart under the flute: every half step from home to home, wide where the scale has a note. */
+  const weights = weightsOf(scale);
+  const columns: Column[] = weights.map((weight, i) => {
+    const midi = home + i;
+    const note = names.get(midi % 12);
+    const name = (free ? undefined : note?.name) ?? note?.name ?? plainName(midi);
+    const part = view && !free ? view.pcs.indexOf(midi % 12) : -1;
+    const slot = playable.findIndex((n) => n.midi === midi);
+    const spoken = name.replace("♭", " flat").replace("♯", " sharp");
+    return {
+      midi, name, weight, mark: marks[midi % 12],
+      label: `${spoken}, octave ${octaveOf(midi, name)}${note ? "" : ", outside the scale"}`,
+      key: slot >= 0 && playable.length <= 8 ? LETTERS[slot].toUpperCase() : undefined,
+      tone: studied && part >= 0 && i < 12 ? TONES[part] : undefined,
+      role: studied && part >= 0 && i < 12 ? roleShort(studied.tones.find((t) => t.pc === midi % 12)?.degree ?? "1") : undefined,
+      under: !studied && part >= 0,
+      faded: !!studied && (part < 0 || i === 12),
+      now: struck === midi,
+      picked: mode === "build" ? picked.includes(i % 12) : undefined,
+    };
+  });
 
   const main =
     run.phase === "running" ? "Pause" : run.phase === "paused" ? "Resume" : mode === "juggle" ? (run.phase === "over" ? "Juggle again" : "Start juggling") : rolling ? (harmony ? "Pause" : "Stop") : held ? "Resume" : "Play along";
@@ -973,7 +1144,7 @@ export default function Game() {
               <Choice label="Kit" className="sounds kits" options={KITS} value={drums.kit} onChange={(k) => machine.setKit(k)} />
               {/* Five buttons are too many for a narrow window, so there they fold into a list. */}
               <select className="kit-pick" aria-label="Kit" value={drums.kit} onChange={(e) => { machine.setKit(e.target.value as Kit); e.target.blur(); }}>{KITS.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}</select>
-            </> : !isPitched(instrument) ? <Choice label="Tuning" className="sounds" options={TUNINGS} value={skins.tuning} onChange={(t) => tabla.setTuning(t)} /> : <Choice label="Sound" className="sounds" options={SOUNDS[instrument]} value={sounds[instrument]} onChange={(id) => { audio.setSound(id); setTold(SOUND_WORDS[id]); setSounds((all) => ({ ...all, [instrument]: id })); audio.wake(); if (!rolling) audio.note(home, clock(), 0.8, guitar ? homeString : undefined); }} />}
+            </> : !isPitched(instrument) ? <Choice label="Tuning" className="sounds" options={TUNINGS} value={skins.tuning} onChange={(t) => tabla.setTuning(t)} /> : <Choice label="Sound" className="sounds" options={SOUNDS[instrument]} value={sounds[instrument]} onChange={(id) => { audio.setSound(id); setLoose(null); setTold(SOUND_WORDS[id]); setSounds((all) => ({ ...all, [instrument]: id })); audio.wake(); if (!rolling) audio.note(home, clock(), 0.8, guitar ? homeString : undefined); }} />}
             {onTabla ? tablaGuide("tunings", "these tunings are") : onDrums ? drumGuide("sounds", "these kits are") : guide("sounds", "these sounds are")}
           </div>
           <Fader label="Volume" text={`Volume ${volume}`} min={0} max={100} value={volume} onChange={(v) => { setVolume(v); audio.setVolume(v / 100); }} />
@@ -1024,7 +1195,7 @@ export default function Game() {
             <p aria-live={live ? "off" : "polite"}>{text}</p>
           </div>
           <div className="tools">
-          {!guitar && !live && !free && (
+          {instrument === "piano" && !live && !free && (
             <div className="cells" role="group" aria-label="Finger numbers">
               {(["left", "right"] as const).map((h) => (
                 <button key={h} type="button" aria-pressed={fingers && hand === h} title={fingers && hand === h ? "Hide finger numbers" : `Show ${h}-hand fingers`} onClick={() => { setFingers(!(fingers && hand === h)); setHand(h); }}>
@@ -1036,6 +1207,8 @@ export default function Game() {
           {guitar && studied && <div className="cells"><button type="button" aria-pressed={fingers} onClick={() => setFingers(!fingers)}>Fingers</button></div>}
           {guitar && !live && !studied && <Choice label="String that home is on" className="roots" options={ROOT_STRINGS} value={String(homeString)} onChange={(s) => changeString(Number(s))} />}
           {guitar && !live && !studied && <div className="cells"><button type="button" aria-pressed={allNotes} onClick={() => setAllNotes(!allNotes)}>All notes</button>{!free && <button type="button" aria-pressed={fingers} onClick={() => setFingers(!fingers)}>Fingers</button>}</div>}
+          {flute && !live && !studied && <Choice label={sa === undefined ? "Octave of the flute" : "Size of the bansuri"} className="roots" options={sa === undefined ? OCTAVES : SIZES} value={String(octave)} onChange={(o) => changeOctave(Number(o))} />}
+          {flute && !live && <div className="explained"><div className="cells"><button type="button" aria-pressed={fingers} title={sa === undefined ? "Number the fingers: T is the left thumb, 1 the index, 4 the little finger" : "Number the fingers: 1 is the index, 3 the ring finger"} onClick={() => setFingers(!fingers)}>Fingers</button></div>{!studied && <button type="button" className="learn" aria-label="How the flute works" aria-haspopup="dialog" title="How the flute works" onClick={() => learn("flute")}>i</button>}</div>}
           {studied && held && (
             <div className="cells">
               <button type="button" onClick={() => stepLoop(-1)}>Previous</button>
@@ -1044,8 +1217,8 @@ export default function Game() {
           )}
           {studied ? (
             <div className="cells">
-              <button type="button" onClick={() => playChord(studied.pcs)}>Hear together</button>
-              <button type="button" onClick={() => playChord(studied.pcs, true)}>One note at a time</button>
+              <button type="button" onClick={() => playChord(studied.pcs)}>{flute ? "Hear it" : "Hear together"}</button>
+              <button type="button" onClick={() => playChord(studied.pcs, true)}>{flute ? "Slowly" : "One note at a time"}</button>
               <button type="button" onClick={dismiss}>Done <kbd>Esc</kbd></button>
             </div>
           ) : <div className="cells side">
@@ -1079,7 +1252,7 @@ export default function Game() {
           </div>}
           </div>
           {studied && <ChordCard chord={studied} onPlay={playTone} />}
-          {!live && !free && !studied && <Ruler notes={notes} reached={reached} onPlay={press} />}
+          {!live && !free && !studied && <Ruler notes={notes} reached={reached} onPlay={(midi, pointer) => press(midi, undefined, undefined, undefined, pointer === undefined ? undefined : `tap ${pointer}`)} />}
           {!live && (
             <ul className="legend" aria-label="What the colours mean">
               {legend.map((l) => (
@@ -1166,6 +1339,7 @@ export default function Game() {
           ))}
           {tag && rects.guitar[spotIndex(tag.spot)] && <NoteTag spot={tag.spot} name={(free ? undefined : names.get(midiAt(tag.spot) % 12)?.name) ?? plainName(midiAt(tag.spot))} at={rects.guitar[spotIndex(tag.spot)]} />}
         </div>
+        <FluteDeck rects={rects.flute} active={flute} columns={columns} held={gripped} sa={sa} fingers={fingers} onNote={(midi, slide, pointer) => press(midi, slide ? 0.7 : 0.85, slide, undefined, pointer === undefined ? undefined : `tap ${pointer}`)} onKey={pressKey} />
         <DrumDeck rects={rects.drums} stage={stage} ready={ready} active={onDrums} open={study} />
         <TablaDeck rects={rects.tabla} stage={stage} ready={ready} active={onTabla} open={recite} />
       </section>
@@ -1211,9 +1385,10 @@ export default function Game() {
         )}
       </footer>}
     </main>
-    {learning === "scale" && <Theory start={scaleId} root={root} neck={guitar ? homeString : undefined} onPlay={(id, pc) => { if (id !== scaleId || pc !== root) change(id, pc); else playScale(scale); }} onClose={() => setLearning(null)} />}
-    {learning === "chords" && <Progressions scaleId={scaleId} loop={loop} guitar={guitar} root={root} onPlay={rehearse} onClose={() => setLearning(null)} />}
-    {learning && learning !== "scale" && learning !== "chords" && <Guide start={learning} scaleId={free ? "major" : scaleId} root={root} loop={free ? scaleById("major").chords : loop} sound={sounds[guitar ? "guitar" : "piano"]} onMode={go} onClose={() => setLearning(null)} />}
+    {learning === "scale" && <Theory start={scaleId} root={root} neck={guitar ? homeString : undefined} flute={flute ? octave : undefined} bansuri={flute && sa !== undefined} onPlay={(id, pc) => { if (id !== scaleId || pc !== root) change(id, pc); else playScale(scale); }} onClose={closeLesson} />}
+    {learning === "flute" && <FluteGuide sa={sa} onClose={closeLesson} />}
+    {learning === "chords" && <Progressions scaleId={scaleId} loop={loop} guitar={guitar} root={root} onPlay={rehearse} onClose={closeLesson} />}
+    {learning && learning !== "scale" && learning !== "chords" && learning !== "flute" && <Guide start={learning} scaleId={free ? "major" : scaleId} root={root} loop={free ? scaleById("major").chords : loop} sound={sounds[isPitched(instrument) ? instrument : "piano"]} onMode={go} onClose={closeLesson} />}
     {drumming === "beat" && <BeatTheory start={drums.mode === "build" ? drums.own.from : drums.beatId} onLearn={(id) => { machine.go("learn"); machine.pick(id); }} onClose={() => setDrumming(null)} />}
     {drumming && drumming !== "beat" && <DrumGuide start={drumming} beatName={beatById(drums.beatId).name} onMode={(m) => machine.go(m)} onClose={() => setDrumming(null)} />}
     {speaking === "taal" && <TaalTheory start={skins.mode === "build" ? skins.own.from : skins.taalId} onLearn={(id) => { tabla.go("learn"); tabla.pick(id); }} onClose={() => setSpeaking(null)} />}
