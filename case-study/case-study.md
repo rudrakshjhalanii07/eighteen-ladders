@@ -2,7 +2,7 @@
 
 **How do you teach music theory to someone who came to play?**
 
-Eighteen Ladders is a piano, an acoustic guitar, a flute, a drum kit and a tabla in the browser. You can play all five from a computer keyboard, by touch or over MIDI. Behind each scale, chord progression and beat is a lesson on where it comes from and how it is built.
+Eighteen Ladders is a piano, an acoustic guitar, a flute, a drum kit and a tabla in the browser. You can play all five from a computer keyboard, by touch or over MIDI. Behind each scale, chord progression, beat and taal is a lesson on where it comes from and how it is built.
 
 - **Role:** product, design, sound and full build
 - **Built with:** Next.js 16, React 19, Three.js, Web Audio, Web MIDI, TypeScript
@@ -11,9 +11,9 @@ Eighteen Ladders is a piano, an acoustic guitar, a flute, a drum kit and a tabla
 
 ![The drum kit playing a funk beat. The snare has just been hit, and the beat is written out on a grid beside it.](images/drums.webp)
 
-| 18 | 15 | 18 | 0 |
-|---|---|---|---|
-| scales, each in 12 keys | chord progressions | drum beats | audio recordings |
+| 18 | 15 | 18 | 18 | 0 |
+|---|---|---|---|---|
+| scales, each in 12 keys | chord progressions | drum beats | tabla taals | audio recordings |
 
 *Counted in the source, 26 December 2026.*
 
@@ -47,7 +47,7 @@ The piano and guitar show which finger goes where, for scales and for chords. Th
 
 ## Every lesson takes the same path
 
-Scales, progressions and beats all answer the same five questions:
+Scales, progressions, beats and taals all answer the same five questions:
 
 1. **Origin.** Where and when did it appear, and where might you have heard it?
 2. **How it's built.** How do you arrive at it from nothing?
@@ -77,6 +77,29 @@ There are four ways to use the kit:
 - **Ear:** hear a beat, then pick it out of four.
 
 ![A beat being written on the grid in Build.](images/build.webp)
+
+## A rhythm you can speak
+
+The tabla was the hardest test of the idea. Its rhythms come from a different tradition, and the drum kit's grid couldn't hold them. A bar of drums is short and written as hits. A **taal** is one long circle, from 6 to 16 counts here, and it is written as words.
+
+Every stroke has a syllable. *Na* is a snap at the edge of the small drum and *Ge* is a deep note on the large one. Strike both together and you say *Dha*. Teachers pass rhythms on by speaking them, so the page shows syllables instead of dots, and a lesson asks you to say each piece before you hear it.
+
+![Teental on the tabla. Sixteen syllables are laid out in groups of four, with a mark for each clap and wave.](images/tabla.webp)
+
+The two hands take over the colours. The left hand is home, because it carries the bass, and the right hand is the signature. That makes the most important moment in many taals easy to see. In Teental the gold disappears on counts 10 to 13: the bass falls silent, and its return tells you the first count is near.
+
+A taal has a formula as well. It is the sizes of its sections, each marked by the listeners with a clap or a wave of the hand. Teental is 4 + 4 + 4 + 4, with the wave on the third. Jhaptal is 2 + 3 + 2 + 3. Rupak is 3 + 2 + 2, and it is the only one of the 18 that opens with a wave.
+
+![The formula of Teental: four sections of four counts, three claps and a wave, beside the taal drawn as a wheel.](images/taal-lesson.webp)
+
+The five chapters carried over, with 73 stages, 38 variations and 37 ways into another taal. So did the four modes. In Learn, the app plays one hand or one section, you play it back, and two clean rounds bring in the next piece.
+
+Two things exist only here:
+
+- **Speed inside the count.** A taal can be said twice in a single round, or four times if its syllables leave room, while the claps stay where they are.
+- **The tihai.** This is a phrase played three times so that its last stroke lands exactly on the first count of the next round. The app works out where it has to begin for each taal, and Enter plays one.
+
+The sound follows the drum's own physics. The black spot weighs down the middle of the skin until its overtones line up almost like those of a string, which C. V. Raman described in 1920. That is why a tabla sings a note where most drums thud. Drag on the large drum while it rings and the bass bends, as it does under a player's wrist.
 
 ## How it works
 
@@ -146,9 +169,6 @@ The kit moves above the grid, lesson stages shrink to numbers and longer rows sc
 
 ## What's next
 
-Eighteen Ladders is meant to grow into more instruments. The flute and the tabla came after the first three. Neither of these has been started yet:
+Eighteen Ladders is meant to grow into more instruments. The flute, the tabla and a DJ console came after the first three. The console teaches 18 moves on two decks and a mixer, and doesn't have a chapter here yet.
 
-- **DJ console.** A step from playing one part to mixing several. The beats and kits are already there to build on.
-- **Gaming console.** On the list, but its shape is still open.
-
-Each one has to meet the same bar as the others: recognisable at a glance, made without recordings, and taught through the same five chapters wherever they fit.
+A gaming console is on the list, but its shape is still open. It has to meet the same bar as the others: recognisable at a glance, made without recordings, and taught through the same five chapters wherever they fit.
