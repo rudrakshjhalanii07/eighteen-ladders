@@ -5,6 +5,8 @@ import type { Held, Spot } from "./guitar";
 /** out: not in the scale. blank: an unmarked note. */
 export type Mark = "home" | "signature" | "plain" | "out" | "blank" | "wrong";
 export type Rect = { left: number; top: number; width: number; height: number };
+/** A control as the camera sees it: its outline as a path, the middle of its top, and how far its handle can go. All in pixels from the corner of the box. */
+export type Shape = Rect & { path?: string; face?: { x: number; y: number }; travel?: number };
 
 /** Colours of a chord's notes, from the root up. */
 export const TONES = ["home", "signature", "plain"] as const;

@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   title: "Eighteen Ladders: scales, chords and beats",
   applicationName: "Eighteen Ladders",
   description:
-    "Learn 18 scales on piano, guitar and flute, 18 beats on the drums and 18 taals on the tabla. Play them, build them, recognise them by ear, and see where each one comes from.",
+    "Learn 18 scales on piano, guitar and flute, 18 beats on the drums, 18 taals on the tabla and 18 moves on the DJ console. Play them, build them, recognise them by ear, and see where each one comes from.",
 };
 
 export const viewport: Viewport = { themeColor: "#161618", viewportFit: "cover" };

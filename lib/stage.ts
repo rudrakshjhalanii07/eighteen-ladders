@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { clock } from "./audio";
 import type { Spot } from "./guitar";
+import type { View } from "./dj-console";
+import { DjPage } from "./dj-page";
 import { DrumPage, studio } from "./drum-page";
 import type { Kit } from "./drum-sounds";
 import type { Lane } from "./drums";
@@ -16,9 +18,9 @@ import type { Stroke } from "./tabla";
 import { TablaPage } from "./tabla-page";
 import type { StageColors } from "./theme";
 
-export type Instrument = "piano" | "guitar" | "flute" | "drums" | "tabla";
+export type Instrument = "piano" | "guitar" | "flute" | "drums" | "tabla" | "dj";
 /** In the order they sit side by side. */
-export const INSTRUMENTS: Instrument[] = ["piano", "guitar", "flute", "drums", "tabla"];
+export const INSTRUMENTS: Instrument[] = ["piano", "guitar", "flute", "drums", "tabla", "dj"];
 export type Layout = Record<Instrument, Rect[]>;
 
 /** Seconds to turn a whole page. */
@@ -39,6 +41,7 @@ export class Stage {
   private flute: FlutePage;
   private drums: DrumPage;
   private tabla: TablaPage;
+  private dj: DjPage;
   private balls: { mesh: THREE.Mesh; ring: THREE.Mesh; ringMat: THREE.MeshBasicMaterial; path: THREE.Line; spots: Float32Array }[] = [];
   /** The ball to play next wears the home colour. The rest are bare steel. */
   private steel = new THREE.MeshPhysicalMaterial({ color: "#dcdad4", metalness: 1, roughness: 0.16, envMapIntensity: 2.6 });
@@ -81,6 +84,7 @@ export class Stage {
     this.flute = new FlutePage(drumEnv);
     this.drums = new DrumPage(drumEnv);
     this.tabla = new TablaPage(drumEnv);
+    this.dj = new DjPage(drumEnv);
     this.buildBalls();
     this.piano.scene.add(this.toys);
 
@@ -173,6 +177,8 @@ export class Stage {
   setTablaSize(size: number) { this.tabla.setSize(size); this.resize(); }
   /** The part of the page the tabla has to itself. */
   setTablaFrame(frame: Rect) { this.tabla.frame = frame; this.resize(); }
+  /** The part of the page the DJ console has to itself, and how much of the console to show there. */
+  setConsole(frame: Rect, view: View) { this.dj.frame = frame; this.dj.view = view; this.resize(); }
   strike(midi: number, spot?: Spot) { this.pages[this.target].strike(midi, spot); }
   /** Keeps the flute sounding on screen while a note is held. */
   holdFlute(on: boolean) { this.flute.hold(on); }
@@ -237,7 +243,7 @@ export class Stage {
     if (!w || !h) return;
     if (this.size.w !== w || this.size.h !== h) this.renderer.setSize(w, h, false);
     this.size = { w, h };
-    this.onLayout?.({ piano: this.piano.layout(w, h, this.reserve), guitar: this.guitar.layout(w, h, this.reserve), flute: this.flute.layout(w, h, this.fluteReserve), drums: this.drums.layout(w, h), tabla: this.tabla.layout(w, h) });
+    this.onLayout?.({ piano: this.piano.layout(w, h, this.reserve), guitar: this.guitar.layout(w, h, this.reserve), flute: this.flute.layout(w, h, this.fluteReserve), drums: this.drums.layout(w, h), tabla: this.tabla.layout(w, h), dj: this.dj.layout(w, h) });
     this.spacing = this.guitar.narrow ? 1 : 1.04 + this.guitar.overhang / w;
     this.moveTo(this.at);
     this.shade();
@@ -315,6 +321,7 @@ export class Stage {
     this.flute.dispose();
     this.drums.dispose();
     this.tabla.dispose();
+    this.dj.dispose();
     for (const { scene } of this.pages) {
       scene.traverse((o) => {
         if (o instanceof THREE.Mesh || o instanceof THREE.Line) {

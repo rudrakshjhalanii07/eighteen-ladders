@@ -2,9 +2,8 @@
 
 ## Future instruments
 
-Today the app has a keyboard (piano, vibraphone and strings sounds), an acoustic guitar (steel, nylon and muted strings), a flute (bansuri, and a concert flute in silver, wood and airy), a drum kit (studio, jazz, brushes, 808 and 909) and a tabla (low A♯, C♯ and high F). Planned next:
+Today the app has a keyboard (piano, vibraphone and strings sounds), an acoustic guitar (steel, nylon and muted strings), a flute (bansuri, and a concert flute in silver, wood and airy), a drum kit (studio, jazz, brushes, 808 and 909), a tabla (low A♯, C♯ and high F) and a DJ console with two decks. Planned next:
 
-- DJ console
 - Gaming console
 
 ## Names

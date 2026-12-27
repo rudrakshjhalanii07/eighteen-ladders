@@ -12,6 +12,7 @@ import { beatById } from "@/lib/beats";
 import { DRUM_MODES, machine, useDrums } from "@/lib/drum-machine";
 import { KITS, type Kit } from "@/lib/drum-sounds";
 import { laneOfMidi } from "@/lib/drums";
+import { DJ_MODES, dj, useDjPart } from "@/lib/dj-machine";
 import { strokeOfMidi } from "@/lib/tabla";
 import { TABLA_MODES, tabla, useTabla } from "@/lib/tabla-machine";
 import { TUNINGS } from "@/lib/tabla-sounds";
@@ -39,6 +40,9 @@ import Theory from "./Theory";
 import BeatTheory from "./BeatTheory";
 import DrumGuide from "./DrumGuide";
 import { DrumBar, DrumDeck, DrumMatrix, drumKey, type DrumLearning } from "./Drums";
+import { DjBar, DjDeck, DjMatrix, djKey, djKeyUp, type DjLearning } from "./Dj";
+import DjGuide from "./DjGuide";
+import DjTheory from "./DjTheory";
 import InstrumentMenu from "./InstrumentMenu";
 import { TablaBar, TablaDeck, TablaMatrix, tablaKey, type TablaLearning } from "./Tabla";
 import TablaGuide from "./TablaGuide";
@@ -48,8 +52,10 @@ const MODES: { id: Mode; name: string }[] = [
   { id: "play", name: "Play" }, { id: "juggle", name: "Juggle" }, { id: "build", name: "Build" }, { id: "ear", name: "Ear" },
 ];
 /** Glyphs show how each sound fades, and how each accompaniment fills a bar. */
-/** The instruments that play scales. The drums and the tabla run on machines of their own. */
-type Pitched = Exclude<Instrument, "drums" | "tabla">;
+/** What the DJ listens through. */
+const EARS: { id: "room" | "phones"; name: string }[] = [{ id: "room", name: "Speakers" }, { id: "phones", name: "Headphones" }];
+/** The instruments that play scales. The drums, the tabla and the console run on machines of their own. */
+type Pitched = Exclude<Instrument, "drums" | "tabla" | "dj">;
 const isPitched = (i: Instrument): i is Pitched => i === "piano" || i === "guitar" || i === "flute";
 const SOUNDS: Record<Pitched, { id: Sound; name: string; levels: number[] }[]> = { piano: [
   { id: "piano", name: "Piano", levels: [1, 0.72, 0.52, 0.4, 0.3, 0.24, 0.2, 0.2] },
@@ -65,7 +71,7 @@ const SOUNDS: Record<Pitched, { id: Sound; name: string; levels: number[] }[]> =
   { id: "wood", name: "Wood", levels: [0.4, 0.75, 0.9, 0.84, 0.9, 0.84, 0.8, 0.4] },
   { id: "airy", name: "Airy", levels: [1, 0.5, 0.7, 0.6, 0.75, 0.55, 0.7, 0.6] },
 ] };
-const PAGES: Instrument[] = ["piano", "guitar", "flute", "drums", "tabla"];
+const PAGES: Instrument[] = ["piano", "guitar", "flute", "drums", "tabla", "dj"];
 const OCTAVES = [{ id: "0", name: "Low octave" }, { id: "1", name: "High octave" }];
 /** A bansuri doesn't change octave so much as it is swapped for one of another size. */
 const SIZES = [{ id: "0", name: "Bass flute" }, { id: "1", name: "Small flute" }];
@@ -186,7 +192,7 @@ export default function Game() {
   const [verdict, setVerdict] = useState<"right" | "wrong" | null>(null);
   const [hint, setHint] = useState(false);
   const [quiz, setQuiz] = useState<Quiz | null>(null);
-  const [rects, setRects] = useState<Layout>({ piano: [], guitar: [], flute: [], drums: [], tabla: [] });
+  const [rects, setRects] = useState<Layout>({ piano: [], guitar: [], flute: [], drums: [], tabla: [], dj: [] });
   /** Which lesson, or page of the guide to the controls, is open over the page. */
   const [learning, setLearning] = useState<"scale" | "chords" | "flute" | GuidePage | null>(null);
   /** The same for the drums. */
@@ -195,6 +201,11 @@ export default function Game() {
   /** And for the tabla. */
   const [speaking, setSpeaking] = useState<TablaLearning | null>(null);
   const skins = useTabla();
+  /** And for the DJ console. */
+  const [mixing, setMixing] = useState<DjLearning | null>(null);
+  const djMode = useDjPart((s) => s.mode);
+  const djMove = useDjPart((s) => s.moveId);
+  const djOut = useDjPart((s) => s.out);
   /** What the control just used means. It stands in for the description for a moment. */
   const [told, setTold] = useState<{ line: string } | null>(null);
   /** A progression taken from the theory dialog. It loops for as long as its scale stays. */
@@ -221,8 +232,9 @@ export default function Game() {
   const flute = instrument === "flute";
   const onDrums = instrument === "drums";
   const onTabla = instrument === "tabla";
+  const onDj = instrument === "dj";
   /** Rhythm instead of scales: none of the notes, keys or chords apply. */
-  const onRhythm = onDrums || onTabla;
+  const onRhythm = onDrums || onTabla || onDj;
   /** Where home was put: a string of the guitar, or an octave of the flute. */
   const seatOf = (on: Instrument) => (on === "flute" ? octave : homeString);
   /** The octave in play, which depends on that seat. */
@@ -744,11 +756,12 @@ export default function Game() {
     quiet();
     if (instrument === "drums") machine.stop();
     if (instrument === "tabla") tabla.stop();
+    if (instrument === "dj") dj.stop();
     if (!isPitched(next)) {
       stopRolling();
       if (live) endRun();
       dismiss();
-      if (next === "drums") audio.prepareKit(); else audio.prepareTabla();
+      if (next === "drums") audio.prepareKit(); else if (next === "tabla") audio.prepareTabla(); else void dj.fill();
     }
     setInstrument(next);
     setLoose(null);
@@ -859,6 +872,11 @@ export default function Game() {
     tabla.stop();
     setSpeaking(about);
   }
+  /** The same for the DJ console. */
+  function mix(about: DjLearning) {
+    dj.stop();
+    setMixing(about);
+  }
   /** Loops a progression from the theory dialog, in the scale and key it was shown in. */
   function rehearse(next: { scale: string; chords: number[] }, pc: number) {
     if (mode !== "play") go("play");
@@ -879,13 +897,13 @@ export default function Game() {
   // Input -----------------------------------------------------------------
 
   const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (learning || drumming || speaking || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (learning || drumming || speaking || mixing || e.metaKey || e.ctrlKey || e.altKey) return;
     const inField = e.target instanceof HTMLInputElement;
     const key = e.key.toLowerCase();
     const beside = key === "[" ? -1 : key === "]" ? 1 : 0;
     if (beside) { const next = PAGES[PAGES.indexOf(instrument) + beside]; if (next && !e.repeat) turnTo(next); return; }
     if (onRhythm) {
-      if (!(inField && key.startsWith("arrow")) && (onTabla ? tablaKey(e, recite) : drumKey(e, study))) e.preventDefault();
+      if (!(inField && key.startsWith("arrow")) && (onDj ? djKey(e, mix) : onTabla ? tablaKey(e, recite) : drumKey(e, study))) e.preventDefault();
       return;
     }
     const arrows: Record<string, () => void> = {
@@ -916,13 +934,14 @@ export default function Game() {
   });
   const onKeyUp = useEffectEvent((e: KeyboardEvent) => {
     letGo(`key ${e.code || e.key.toLowerCase()}`);
+    if (onDj) djKeyUp(e);
     // macOS never reports the other keys coming up while Command is down.
     if (e.key === "Meta") letAllGo();
-    if (e.key === " " && !learning && !drumming && !speaking) e.preventDefault();
+    if (e.key === " " && !learning && !drumming && !speaking && !mixing) e.preventDefault();
   });
   const onPointerEnd = useEffectEvent((e: PointerEvent) => { letGo(`tap ${e.pointerId}`); letGo(`hole${e.pointerId}`); });
-  const onBlur = useEffectEvent(() => letAllGo());
-  const onHide = useEffectEvent(() => { if (document.hidden) letAllGo(); if (document.hidden && onDrums) machine.stop(); if (document.hidden && onTabla) tabla.stop(); if (document.hidden && rolling) { if (run.phase === "running") pause(); else hold(); } });
+  const onBlur = useEffectEvent(() => { letAllGo(); if (onDj) { dj.nudge(1, 0); dj.nudge(2, 0); dj.cueUp(1); dj.cueUp(2); } });
+  const onHide = useEffectEvent(() => { if (document.hidden) letAllGo(); if (document.hidden && onDrums) machine.stop(); if (document.hidden && onTabla) tabla.stop(); if (document.hidden && onDj) dj.hide(); if (document.hidden && rolling) { if (run.phase === "running") pause(); else hold(); } });
   const onMidi = useEffectEvent((data: Uint8Array | null) => {
     if (!data) return;
     const kind = data[0] & 0xf0;
@@ -935,6 +954,7 @@ export default function Game() {
       if (lane) machine.hit(lane, vel);
       return;
     }
+    if (onDj) return;
     if (onTabla) {
       const stroke = strokeOfMidi(data[1]);
       if (stroke) tabla.hit(stroke, vel);
@@ -1122,6 +1142,8 @@ export default function Game() {
   const drumGuide = (page: DrumLearning, about: string) => <button type="button" className="learn" aria-label={`What ${about}`} aria-haspopup="dialog" title={`What ${about}`} onClick={() => study(page)}>i</button>;
   const tablaGuide = (page: TablaLearning, about: string) => <button type="button" className="learn" aria-label={`What ${about}`} aria-haspopup="dialog" title={`What ${about}`} onClick={() => recite(page)}>i</button>;
 
+  const djGuide = (page: DjLearning, about: string) => <button type="button" className="learn" aria-label={`What ${about}`} aria-haspopup="dialog" title={`What ${about}`} onClick={() => mix(page)}>i</button>;
+
   return (
     <>
     <main className="desk" data-theme={theme} data-mode={mode} data-secret={(mode === "build" && verdict !== "right") || undefined} onPointerDown={pressPage} onClick={tapPage}>
@@ -1132,29 +1154,29 @@ export default function Game() {
           <InstrumentMenu value={instrument} onPick={turnTo} />
         </div>
         <div className="explained mode-bar">
-          {onTabla ? <Choice label="Mode" className="modes" options={TABLA_MODES} value={skins.mode} onChange={(m) => tabla.go(m)} /> : onDrums ? <Choice label="Mode" className="modes" options={DRUM_MODES} value={drums.mode} onChange={(m) => machine.go(m)} /> : <Choice label="Mode" className="modes" options={MODES} value={mode} onChange={go} />}
-          {onTabla ? tablaGuide("modes", "these modes are") : onDrums ? drumGuide("modes", "these modes are") : guide("modes", "these modes are")}
+          {onDj ? <Choice label="Mode" className="modes" options={DJ_MODES} value={djMode} onChange={(m) => dj.go(m)} /> : onTabla ? <Choice label="Mode" className="modes" options={TABLA_MODES} value={skins.mode} onChange={(m) => tabla.go(m)} /> : onDrums ? <Choice label="Mode" className="modes" options={DRUM_MODES} value={drums.mode} onChange={(m) => machine.go(m)} /> : <Choice label="Mode" className="modes" options={MODES} value={mode} onChange={go} />}
+          {onDj ? djGuide("modes", "these modes are") : onTabla ? tablaGuide("modes", "these modes are") : onDrums ? drumGuide("modes", "these modes are") : guide("modes", "these modes are")}
         </div>
         <div className="output">
           <div className="cells themes" role="group" aria-label="Colour theme">
             {THEMES.map((t) => <button key={t.id} type="button" data-swatch={t.id} aria-label={t.name} title={t.name} aria-pressed={theme === t.id} onClick={() => setTheme(t.id)}><i /></button>)}
           </div>
           <div className="explained">
-            {onDrums ? <>
+            {onDj ? <Choice label="Listen through" className="sounds" options={EARS} value={djOut} onChange={(o) => dj.setOut(o)} /> : onDrums ? <>
               <Choice label="Kit" className="sounds kits" options={KITS} value={drums.kit} onChange={(k) => machine.setKit(k)} />
               {/* Five buttons are too many for a narrow window, so there they fold into a list. */}
               <select className="kit-pick" aria-label="Kit" value={drums.kit} onChange={(e) => { machine.setKit(e.target.value as Kit); e.target.blur(); }}>{KITS.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}</select>
             </> : !isPitched(instrument) ? <Choice label="Tuning" className="sounds" options={TUNINGS} value={skins.tuning} onChange={(t) => tabla.setTuning(t)} /> : <Choice label="Sound" className="sounds" options={SOUNDS[instrument]} value={sounds[instrument]} onChange={(id) => { audio.setSound(id); setLoose(null); setTold(SOUND_WORDS[id]); setSounds((all) => ({ ...all, [instrument]: id })); audio.wake(); if (!rolling) audio.note(home, clock(), 0.8, guitar ? homeString : undefined); }} />}
-            {onTabla ? tablaGuide("tunings", "these tunings are") : onDrums ? drumGuide("sounds", "these kits are") : guide("sounds", "these sounds are")}
+            {onDj ? djGuide("phones", "headphones are for") : onTabla ? tablaGuide("tunings", "these tunings are") : onDrums ? drumGuide("sounds", "these kits are") : guide("sounds", "these sounds are")}
           </div>
           <Fader label="Volume" text={`Volume ${volume}`} min={0} max={100} value={volume} onChange={(v) => { setVolume(v); audio.setVolume(v / 100); }} />
-          <button type="button" className="btn midi" data-state={midiState} onClick={connectMidi}>
+          {!onDj && <button type="button" className="btn midi" data-state={midiState} onClick={connectMidi}>
             {midiState === "on" ? "MIDI connected" : midiState === "none" ? "No MIDI found" : "Connect MIDI"}
-          </button>
+          </button>}
         </div>
       </header>
 
-      {onTabla ? <TablaMatrix open={recite} /> : onDrums ? <DrumMatrix open={study} /> : <section className="matrix" aria-label="Key and scale">
+      {onDj ? <DjMatrix open={mix} /> : onTabla ? <TablaMatrix open={recite} /> : onDrums ? <DrumMatrix open={study} /> : <section className="matrix" aria-label="Key and scale">
         <div className="dial-box">
           <KeyDial names={keyNames} root={root} inScale={free ? [] : notes.map((n) => n.midi % 12)} onPick={pickRoot} />
           <button type="button" className="learn" aria-label={free ? "Theory" : `Theory of ${scale.name.toLowerCase()}`} aria-haspopup="dialog" title="Where this scale comes from and where it leads (I key)" disabled={free} onClick={() => learn("scale")}>i</button>
@@ -1342,9 +1364,10 @@ export default function Game() {
         <FluteDeck rects={rects.flute} active={flute} columns={columns} held={gripped} sa={sa} fingers={fingers} onNote={(midi, slide, pointer) => press(midi, slide ? 0.7 : 0.85, slide, undefined, pointer === undefined ? undefined : `tap ${pointer}`)} onKey={pressKey} />
         <DrumDeck rects={rects.drums} stage={stage} ready={ready} active={onDrums} open={study} />
         <TablaDeck rects={rects.tabla} stage={stage} ready={ready} active={onTabla} open={recite} />
+        <DjDeck rects={rects.dj} stage={stage} ready={ready} active={onDj} open={mix} />
       </section>
 
-      {onTabla ? <TablaBar open={recite} /> : onDrums ? <DrumBar open={study} /> : <footer className="transport">
+      {onDj ? <DjBar open={mix} /> : onTabla ? <TablaBar open={recite} /> : onDrums ? <DrumBar open={study} /> : <footer className="transport">
         <button type="button" className="btn main go" onClick={toggle}>
           <span className="beats" aria-hidden="true">{[0, 1, 2, 3].map((n) => <i key={n} data-on={(rolling && n === pulse) || undefined} />)}</span>
           {main}
@@ -1393,6 +1416,8 @@ export default function Game() {
     {drumming && drumming !== "beat" && <DrumGuide start={drumming} beatName={beatById(drums.beatId).name} onMode={(m) => machine.go(m)} onClose={() => setDrumming(null)} />}
     {speaking === "taal" && <TaalTheory start={skins.mode === "build" ? skins.own.from : skins.taalId} onLearn={(id) => { tabla.go("learn"); tabla.pick(id); }} onClose={() => setSpeaking(null)} />}
     {speaking && speaking !== "taal" && <TablaGuide start={speaking} taalName={taalById(skins.taalId).name} onMode={(m) => tabla.go(m)} onClose={() => setSpeaking(null)} />}
+    {mixing === "move" && <DjTheory start={djMove} onLearn={(id) => { dj.go("learn"); dj.pick(id); }} onClose={() => setMixing(null)} />}
+    {mixing && mixing !== "move" && <DjGuide start={mixing} onMode={(m) => dj.go(m)} onMove={(id) => { dj.go("learn"); dj.pick(id); }} onClose={() => setMixing(null)} />}
     </>
   );
 }

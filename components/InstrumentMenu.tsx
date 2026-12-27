@@ -9,6 +9,7 @@ const ITEMS: { id: Instrument; name: string; note: string }[] = [
   { id: "flute", name: "Flute", note: "Bansuri and concert" },
   { id: "drums", name: "Drums", note: "18 beats" },
   { id: "tabla", name: "Tabla", note: "18 taals" },
+  { id: "dj", name: "DJ console", note: "18 moves" },
 ];
 
 /** The name of the instrument in view. It opens into the list of all of them. */
@@ -41,7 +42,7 @@ export default function InstrumentMenu({ value, onPick }: { value: Instrument; o
   return (
     <div className="switcher" ref={box} onKeyDown={onKey}>
       <button ref={button} type="button" className="switcher-now" aria-haspopup="menu" aria-expanded={open} aria-label={`Instrument: ${ITEMS.find((i) => i.id === value)?.name}`} title="Change instrument ([ and ] keys, or swipe)" onClick={() => setOpen(!open)}>
-        {ITEMS.find((i) => i.id === value)?.name}
+        <span>{ITEMS.find((i) => i.id === value)?.name}</span>
         <svg viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
       </button>
       {open && (

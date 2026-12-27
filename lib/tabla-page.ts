@@ -289,7 +289,7 @@ export class TablaPage implements Page {
 
   /** One rectangle for each stroke, in the order of STROKES. Tun and Te share the black spot, the far half and the near half. */
   layout(w: number, h: number): Rect[] {
-    const frame = this.frame.width ? this.frame : { left: 0, top: h * 0.3, width: w, height: h * 0.7 };
+    const frame = this.frame.width > 0 && this.frame.height > 0 ? this.frame : { left: 0, top: h * 0.3, width: w, height: h * 0.7 };
     const cam = this.camera;
     const middle = V(0.2, 2.6, 0);
     const place = (units: number) => {

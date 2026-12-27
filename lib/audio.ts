@@ -670,6 +670,12 @@ class AudioEngine {
     this.drone = { gain, oscs };
   }
 
+  /** Where the DJ console is plugged in. It has a mixer of its own, so it only needs the last stage. */
+  desk() {
+    this.wake();
+    return { ctx: this.ctx!, out: this.master };
+  }
+
   setBend(seconds: number | null) { this.bend = seconds; }
   setTongued(on: boolean) { this.tongued = on; }
   setSound(sound: Sound) { this.sound = sound; }
