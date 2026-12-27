@@ -10,6 +10,7 @@ const mona = localFont({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://eighteen-ladders.vercel.app"),
   title: "Eighteen Ladders: scales, chords and beats",
   applicationName: "Eighteen Ladders",
   description:
